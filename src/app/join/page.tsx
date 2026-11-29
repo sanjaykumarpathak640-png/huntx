@@ -18,7 +18,12 @@ export default async function JoinPage() {
           <Logo />
         </Link>
         <Suspense>
-          <JoinForms registrationOpen={pub.event?.registration_open ?? false} eventName={pub.event?.name ?? null} configured={pub.configured} />
+          <JoinForms
+            registrationOpen={pub.event?.registration_open ?? false}
+            closedReason={pub.event ? pub.event.registration_closed_reason : pub.configured ? "none" : null}
+            eventName={pub.event?.name ?? null}
+            configured={pub.configured}
+          />
         </Suspense>
         <p className="mt-auto pt-8 text-center text-xs text-slate-600">
           Organiser? <Link href="/admin/login" className="text-slate-400 underline-offset-2 hover:underline">Admin login</Link>
