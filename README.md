@@ -28,7 +28,7 @@ A real-time photography treasure-hunt platform for **IIT Patna**. Teams decode c
 - **Clue protection:** clue text/image appears only while the team presses and holds, for a limited number of timed views, under a moving team-name watermark. Leaving the page or pressing a screenshot key while it is open makes the clue vanish and alerts organisers (restore it from *Teams → Manage*). A web page cannot detect a second phone photographing the screen — the watermark makes such photos traceable.
 - **Live campus map:** approved teams share their position every few seconds while the hunt is live; it moves on **Live Map** instantly (Realtime), with each team's route and an alert when a team leaves the campus radius or blocks location.
 - **Leaving the site:** organisers are alerted when a team switches tab/app or locks the phone, and again when it comes back (with how long it was away).
-- Run `supabase/migrations/0003_team_flow.sql` once on an existing project (already included in `SETUP_ALL_IN_ONE.sql`).
+- Run `supabase/migrations/0003_team_flow.sql` and `0004_contact_phone.sql` once on an existing project (already included in `SETUP_ALL_IN_ONE.sql`).
 
 ## 🧩 Managing challenges
 **Admin → Clues:** add, edit, reorder, deactivate or **delete** challenges, attach a **challenge image** (shown to teams only once that clue unlocks), or **Upload CSV** to add many at once (a template download is provided).

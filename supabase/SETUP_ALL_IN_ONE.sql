@@ -557,6 +557,10 @@ exception when duplicate_object then null; end $$;
 grant all privileges on public.team_clues, public.team_live_locations to service_role;
 grant select on public.team_clues, public.team_live_locations to authenticated;
 
+-- HuntX 0004: contact numbers collected at registration
+alter table public.teams add column if not exists contact_phone text;
+alter table public.team_members add column if not exists phone text;
+
 -- ===== demo event + 4 sample clues =====
 -- Optional demo data. Coordinates are APPROXIMATE points on/near the IIT Patna
 -- Bihta campus — walk the campus and replace them with surveyed coordinates

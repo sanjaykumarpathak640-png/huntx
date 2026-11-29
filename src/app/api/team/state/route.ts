@@ -135,6 +135,7 @@ export const GET = route(async () => {
       end_at: event.end_at,
       remaining_ms: remainingMs(event, now),
       rules: event.rules ?? [],
+      description: event.description ?? null,
     },
     team: {
       id: team.id,
@@ -148,6 +149,8 @@ export const GET = route(async () => {
       submissions_locked: team.submissions_locked,
       location_sharing: team.location_sharing,
       members: (membersRes.data ?? []).map((m) => m.name),
+      member_list: (membersRes.data ?? []).map((m) => ({ name: m.name, is_leader: Boolean(m.is_leader) })),
+      contact_phone: team.contact_phone ?? null,
       started_at: team.started_at,
       finished_at: team.finished_at,
     },
@@ -180,6 +183,18 @@ export const GET = route(async () => {
       teams: board.length,
     },
     track,
+    missions: sync.clues.map((c) => {
+      const st = (progressByClue.get(c.id)?.status ?? "locked") as "completed" | "skipped" | "active" | "locked";
+      return {
+        number: c.order_index,
+        status: st,
+        title: st === "locked" ? null : c.title,
+        difficulty: c.difficulty,
+        points: c.points,
+        capture: (c.photo_required ? c.capture_mode ?? "photo" : "none") as "photo" | "video" | "both" | "none",
+        time_limit_minutes: c.time_limit_minutes,
+      };
+    }),
     current,
     retakes,
     history: subs.slice(0, 20).map((s) => ({

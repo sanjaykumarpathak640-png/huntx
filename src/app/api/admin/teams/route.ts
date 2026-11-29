@@ -10,7 +10,7 @@ export const GET = route(async () => {
   const { db, event, settings } = await requireAdminEvent();
   const [{ data: teams }, { data: members }, { data: active }, board, { data: live }] = await Promise.all([
     db.from("teams").select("*").eq("event_id", event.id).order("created_at"),
-    db.from("team_members").select("team_id,name,email,is_leader,teams!inner(event_id)").eq("teams.event_id", event.id),
+    db.from("team_members").select("team_id,name,email,phone,is_leader,teams!inner(event_id)").eq("teams.event_id", event.id),
     db
       .from("team_progress")
       .select("team_id,location_verified_at,clues(order_index,title),teams!inner(event_id)")
@@ -45,6 +45,7 @@ const createSchema = z.object({
   leader_name: z.string().trim().min(2).max(80),
   members: z.array(z.string().trim().min(1).max(80)).max(8).default([]),
   contact_email: z.string().email().optional().or(z.literal("")),
+  contact_phone: z.string().trim().max(20).optional().or(z.literal("")),
 });
 
 /** Admin-created team accounts. Teams log in with the returned 6-character code. */
@@ -76,6 +77,7 @@ export const POST = route(async (req) => {
       username,
       leader_name: body.leader_name,
       contact_email: body.contact_email || null,
+      contact_phone: body.contact_phone || null,
       created_by_admin: true,
       ...codes,
     })
@@ -86,7 +88,7 @@ export const POST = route(async (req) => {
     throw new HttpError(500, "Could not create team.");
   }
   await db.from("team_members").insert([
-    { team_id: team.id, name: body.leader_name, is_leader: true },
+    { team_id: team.id, name: body.leader_name, is_leader: true, phone: body.contact_phone || null },
     ...(body.members ?? []).filter((m) => m !== body.leader_name).map((name) => ({ team_id: team.id, name })),
   ]);
   await db.from("profiles").upsert({ id: created.user.id, team_id: team.id, role: "participant" });

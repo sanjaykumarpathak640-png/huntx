@@ -155,7 +155,8 @@ function RegisterForm() {
   const toast = useToast();
   const [teamName, setTeamName] = useState("");
   const [leaderName, setLeaderName] = useState("");
-  const [members, setMembers] = useState<string[]>([""]);
+  const [leaderPhone, setLeaderPhone] = useState("");
+  const [members, setMembers] = useState<{ name: string; phone: string }[]>([{ name: "", phone: "" }]);
   const [consent, setConsent] = useState(true);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState<{ name: string; join_code: string; pending: boolean } | null>(null);
@@ -167,7 +168,13 @@ function RegisterForm() {
     try {
       const r = await api<{ pending: boolean; team: { name: string; join_code: string } }>("/api/auth/register", {
         method: "POST",
-        body: JSON.stringify({ teamName, leaderName, members: members.filter((m) => m.trim()), consent: true }),
+        body: JSON.stringify({
+          teamName,
+          leaderName,
+          leaderPhone,
+          members: members.filter((m) => m.name.trim()).map((m) => ({ name: m.name.trim(), phone: m.phone.trim() })),
+          consent: true,
+        }),
       });
       setDone({ ...r.team, pending: r.pending });
     } catch (err) {
@@ -223,14 +230,39 @@ function RegisterForm() {
         <Input value={teamName} onChange={(e) => setTeamName(e.target.value)} required minLength={2} maxLength={48} placeholder="Pixel Hunters" />
       </Field>
       <Field label="Your name (team leader)">
-        <Input value={leaderName} onChange={(e) => setLeaderName(e.target.value)} required minLength={2} placeholder="Full name" />
+        <Input value={leaderName} onChange={(e) => setLeaderName(e.target.value)} required minLength={2} placeholder="Full name" autoComplete="name" />
+      </Field>
+      <Field label="Your mobile number" hint="Organisers call this number if needed.">
+        <Input
+          value={leaderPhone}
+          onChange={(e) => setLeaderPhone(e.target.value.replace(/[^\d+\s-]/g, ""))}
+          required
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          pattern="\+?[0-9 \-]{10,16}"
+          placeholder="98765 43210"
+        />
       </Field>
       <div>
-        <span className="mb-1.5 block text-xs font-medium text-slate-400">Teammates (optional)</span>
+        <span className="mb-1.5 block text-xs font-medium text-slate-400">Teammates</span>
         <div className="space-y-2">
           {members.map((m, i) => (
             <div key={i} className="flex gap-2">
-              <Input value={m} onChange={(e) => setMembers(members.map((x, j) => (j === i ? e.target.value : x)))} placeholder={`Member ${i + 2}`} />
+              <Input
+                value={m.name}
+                onChange={(e) => setMembers(members.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                placeholder={`Member ${i + 2} name`}
+                className="min-w-0 flex-[3]"
+              />
+              <Input
+                value={m.phone}
+                onChange={(e) => setMembers(members.map((x, j) => (j === i ? { ...x, phone: e.target.value.replace(/[^\d+\s-]/g, "") } : x)))}
+                placeholder="Mobile"
+                type="tel"
+                inputMode="tel"
+                className="min-w-0 flex-[2]"
+              />
               {members.length > 1 && (
                 <Button type="button" variant="ghost" onClick={() => setMembers(members.filter((_, j) => j !== i))} aria-label="Remove">
                   <Trash2 className="h-4 w-4" />
@@ -240,7 +272,7 @@ function RegisterForm() {
           ))}
         </div>
         {members.length < 5 && (
-          <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => setMembers([...members, ""])}>
+          <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => setMembers([...members, { name: "", phone: "" }])}>
             <Plus className="h-3.5 w-3.5" /> Add teammate
           </Button>
         )}
@@ -252,7 +284,7 @@ function RegisterForm() {
         </span>
       </label>
       <Button type="submit" variant="primary" size="lg" className="w-full" loading={loading}>
-        <UserPlus className="h-4 w-4" /> Create team
+        <UserPlus className="h-4 w-4" /> Register team
       </Button>
     </form>
   );

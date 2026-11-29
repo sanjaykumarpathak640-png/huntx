@@ -32,6 +32,7 @@ export interface TeamRow {
   username: string;
   leader_name: string;
   contact_email: string | null;
+  contact_phone?: string | null;
   status: TeamStatus;
   flagged: boolean;
   submissions_locked: boolean;
@@ -123,6 +124,7 @@ export interface TeamState {
     end_at: string;
     remaining_ms: number;
     rules: string[];
+    description: string | null;
   };
   team: {
     id: string;
@@ -136,6 +138,8 @@ export interface TeamState {
     submissions_locked: boolean;
     location_sharing: boolean;
     members: string[];
+    member_list: { name: string; is_leader: boolean }[];
+    contact_phone: string | null;
     started_at: string | null;
     finished_at: string | null;
   };
@@ -157,6 +161,16 @@ export interface TeamState {
   };
   stats: { rank: number | null; score: number; total_clues: number; completed: number; teams: number };
   track: { number: number; status: "completed" | "skipped" | "active" | "locked" }[];
+  /** the team's problems, in order; titles only once a problem is unlocked */
+  missions: {
+    number: number;
+    status: "completed" | "skipped" | "active" | "locked";
+    title: string | null;
+    difficulty: string;
+    points: number;
+    capture: "photo" | "video" | "both" | "none";
+    time_limit_minutes: number | null;
+  }[];
   current: null | {
     clue: {
       id: string;
