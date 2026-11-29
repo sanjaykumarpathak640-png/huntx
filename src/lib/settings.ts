@@ -7,6 +7,7 @@ import { z } from "zod";
  */
 export const DEFAULT_SETTINGS = {
   registration_open: true,
+  require_approval: true, // self-registered teams wait for an organiser to approve them
   public_leaderboard: true,
   ranking: "score_then_time" as "score_then_time" | "clues_then_time" | "score_only",
   scoring: {
@@ -26,6 +27,9 @@ export const DEFAULT_SETTINGS = {
     share_last_location: true, // show last verified location on admin map
     periodic_updates: false, // optional, participant-consented location pings
     periodic_interval_seconds: 120,
+    live_tracking: true, // teams share live GPS while the hunt is live (told at registration)
+    live_interval_seconds: 15,
+    campus_radius_m: 1500, // alert organisers when a team goes further than this from campus centre
     retention_hours: 72,
   },
   anticheat: {
@@ -41,6 +45,14 @@ export const DEFAULT_SETTINGS = {
     allow_gallery_upload: false,
     allow_late_submissions: true,
     max_size_mb: 8,
+    max_video_seconds: 30,
+    max_video_mb: 40,
+  },
+  protection: {
+    enabled: true, // clue text/image shown only while "press & hold", with a team watermark
+    reveal_seconds: 20, // one reveal stays open this long
+    max_reveals: 6, // reveals per clue; after that the clue vanishes until an organiser restores it
+    burn_on_leave: true, // leaving the page / screenshot keys while the clue is open makes it vanish
   },
   sound_alerts: true,
 };
@@ -52,6 +64,7 @@ const num = (min: number, max: number) => z.number().finite().min(min).max(max);
 export const settingsPatchSchema = z
   .object({
     registration_open: z.boolean(),
+    require_approval: z.boolean(),
     public_leaderboard: z.boolean(),
     ranking: z.enum(["score_then_time", "clues_then_time", "score_only"]),
     scoring: z
@@ -74,6 +87,9 @@ export const settingsPatchSchema = z
         share_last_location: z.boolean(),
         periodic_updates: z.boolean(),
         periodic_interval_seconds: num(30, 3600),
+        live_tracking: z.boolean(),
+        live_interval_seconds: num(5, 600),
+        campus_radius_m: num(100, 20000),
         retention_hours: num(1, 24 * 365),
       })
       .partial(),
@@ -95,6 +111,16 @@ export const settingsPatchSchema = z
         allow_gallery_upload: z.boolean(),
         allow_late_submissions: z.boolean(),
         max_size_mb: num(1, 10),
+        max_video_seconds: num(5, 180),
+        max_video_mb: num(5, 50),
+      })
+      .partial(),
+    protection: z
+      .object({
+        enabled: z.boolean(),
+        reveal_seconds: num(5, 600),
+        max_reveals: num(1, 100),
+        burn_on_leave: z.boolean(),
       })
       .partial(),
     sound_alerts: z.boolean(),

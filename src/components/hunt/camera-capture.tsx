@@ -1,9 +1,10 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CheckCircle2, ImageUp, Loader2, MapPin, RefreshCw, RotateCcw, Send, SwitchCamera, X } from "lucide-react";
+import { Camera, CheckCircle2, Circle, ImageUp, Loader2, MapPin, RefreshCw, RotateCcw, Send, Square, SwitchCamera, X } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { serverNow } from "@/hooks/use-server-clock";
+import { getBrowserSupabase } from "@/lib/supabase/client";
 import { api, cn } from "@/lib/utils";
 
 export interface CapturePosition {
@@ -20,8 +21,18 @@ interface Props {
   position: CapturePosition | null;
   allowGallery: boolean;
   maxSizeMb: number;
+  /** "video" records a clip (with sound when allowed) instead of a still photo */
+  kind?: "photo" | "video";
+  maxVideoSeconds?: number;
+  maxVideoMb?: number;
   suspendAntiCheat: (ms?: number) => void;
   onSubmitted: () => void;
+}
+
+function pickRecorderMime(): string {
+  if (typeof MediaRecorder === "undefined") return "";
+  const options = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  return options.find((m) => MediaRecorder.isTypeSupported?.(m)) ?? "";
 }
 
 const MAX_EDGE = 1920;
@@ -31,7 +42,21 @@ const MAX_EDGE = 1920;
  * screen is opened by the user and is stopped as soon as it closes.
  * Gallery upload is hidden unless the organiser enables it.
  */
-export function CameraCapture({ open, onClose, clue, verified, position, allowGallery, maxSizeMb, suspendAntiCheat, onSubmitted }: Props) {
+export function CameraCapture({
+  open,
+  onClose,
+  clue,
+  verified,
+  position,
+  allowGallery,
+  maxSizeMb,
+  kind = "photo",
+  maxVideoSeconds = 30,
+  maxVideoMb = 40,
+  suspendAntiCheat,
+  onSubmitted,
+}: Props) {
+  const isVideo = kind === "video";
   const toast = useToast();
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -40,11 +65,22 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
   const [multiCam, setMultiCam] = useState(false);
   const [status, setStatus] = useState<"starting" | "live" | "error">("starting");
   const [error, setError] = useState<string | null>(null);
-  const [shot, setShot] = useState<{ blob: Blob; url: string; at: number; source: "camera" | "gallery" } | null>(null);
+  const [shot, setShot] = useState<{ blob: Blob; url: string; at: number; source: "camera" | "gallery"; duration?: number } | null>(null);
   const [sending, setSending] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const recStartRef = useRef(0);
+  const [recording, setRecording] = useState(false);
+  const [recSecs, setRecSecs] = useState(0);
   const [clock, setClock] = useState(() => serverNow());
 
   const stop = useCallback(() => {
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      recorderRef.current.onstop = null;
+      recorderRef.current.stop();
+    }
+    recorderRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
   }, []);
@@ -61,10 +97,17 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
       }
       suspendAntiCheat(12000); // permission prompt blurs the window on mobile
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: mode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-          audio: false,
-        });
+        const video = isVideo
+          ? { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } }
+          : { facingMode: { ideal: mode }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video, audio: isVideo });
+        } catch (err) {
+          // microphone refused/missing → record without sound rather than fail
+          if (!isVideo) throw err;
+          stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+        }
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
@@ -85,7 +128,7 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
         );
       }
     },
-    [stop, suspendAntiCheat],
+    [stop, suspendAntiCheat, isVideo],
   );
 
   useEffect(() => {
@@ -132,6 +175,57 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
     );
   }
 
+  function startRecording() {
+    const stream = streamRef.current;
+    if (!stream || typeof MediaRecorder === "undefined") {
+      toast({ kind: "error", title: "Video recording is not supported in this browser. Try Chrome or Safari." });
+      return;
+    }
+    const mimeType = pickRecorderMime();
+    let rec: MediaRecorder;
+    try {
+      rec = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 1_800_000, audioBitsPerSecond: 96_000 });
+    } catch {
+      rec = new MediaRecorder(stream);
+    }
+    chunksRef.current = [];
+    rec.ondataavailable = (e) => {
+      if (e.data.size) chunksRef.current.push(e.data);
+    };
+    rec.onstop = () => {
+      const type = (rec.mimeType || mimeType || "video/webm").split(";")[0];
+      const blob = new Blob(chunksRef.current, { type });
+      const duration = (performance.now() - recStartRef.current) / 1000;
+      setRecording(false);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      if (!blob.size) return toast({ kind: "error", title: "Recording failed. Please try again." });
+      setShot({ blob, url: URL.createObjectURL(blob), at: serverNow(), source: "camera", duration });
+    };
+    recorderRef.current = rec;
+    recStartRef.current = performance.now();
+    setRecSecs(0);
+    rec.start(1000);
+    setRecording(true);
+  }
+
+  function stopRecording() {
+    const rec = recorderRef.current;
+    if (rec && rec.state !== "inactive") rec.stop();
+    recorderRef.current = null;
+  }
+
+  // recording timer + automatic stop at the limit
+  useEffect(() => {
+    if (!recording) return;
+    const id = setInterval(() => {
+      const secs = (performance.now() - recStartRef.current) / 1000;
+      setRecSecs(secs);
+      if (secs >= maxVideoSeconds) stopRecording();
+    }, 250);
+    return () => clearInterval(id);
+  }, [recording, maxVideoSeconds]);
+
   function retake() {
     if (shot) URL.revokeObjectURL(shot.url);
     setShot(null);
@@ -148,15 +242,53 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
-    if (f.size > maxSizeMb * 1024 * 1024) return toast({ kind: "error", title: `Image must be under ${maxSizeMb} MB` });
+    const limit = isVideo ? maxVideoMb : maxSizeMb;
+    if (f.size > limit * 1024 * 1024) return toast({ kind: "error", title: `${isVideo ? "Video" : "Image"} must be under ${limit} MB` });
     stop();
     setShot({ blob: f, url: URL.createObjectURL(f), at: serverNow(), source: "gallery" });
+  }
+
+  async function submitVideo() {
+    if (!shot) return;
+    if (shot.blob.size > maxVideoMb * 1024 * 1024) throw new Error(`Video is larger than ${maxVideoMb} MB — record a shorter clip.`);
+    setProgress("Preparing upload…");
+    const init = await api<{ path: string; token: string; mime: string }>("/api/team/video", {
+      method: "POST",
+      body: JSON.stringify({ action: "init", clue_id: clue.id, mime: shot.blob.type || "video/webm", size: shot.blob.size }),
+    });
+    setProgress(`Uploading video (${(shot.blob.size / 1024 / 1024).toFixed(1)} MB)…`);
+    const { error } = await getBrowserSupabase().storage.from("submissions").uploadToSignedUrl(init.path, init.token, shot.blob, { contentType: init.mime });
+    if (error) throw new Error("Upload failed — check your connection and retry.");
+    setProgress("Saving…");
+    return api<{ late: boolean; flagged: boolean }>("/api/team/video", {
+      method: "POST",
+      body: JSON.stringify({
+        action: "finalize",
+        clue_id: clue.id,
+        path: init.path,
+        captured_at: Math.round(shot.at),
+        duration_s: shot.duration ?? null,
+        source: shot.source,
+        lat: position?.lat ?? null,
+        lng: position?.lng ?? null,
+        accuracy: position?.accuracy ?? null,
+      }),
+    });
   }
 
   async function submit() {
     if (!shot) return;
     setSending(true);
     try {
+      if (isVideo) {
+        const r = await submitVideo();
+        toast({ kind: "success", title: "🎥 Video submitted", body: r?.late ? "Submitted after the deadline — late penalty applied." : "Waiting for organiser review." });
+        URL.revokeObjectURL(shot.url);
+        setShot(null);
+        onSubmitted();
+        onClose();
+        return;
+      }
       const fd = new FormData();
       fd.append("photo", shot.blob, "capture.jpg");
       fd.append("clue_id", clue.id);
@@ -181,6 +313,7 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
       toast({ kind: "error", title: "Submission failed", body: (e as Error).message });
     } finally {
       setSending(false);
+      setProgress(null);
     }
   }
 
@@ -195,7 +328,9 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
           <X className="h-5 w-5" />
         </button>
         <div className="min-w-0 text-center">
-          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Clue {String(clue.number).padStart(2, "0")}</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
+            Clue {String(clue.number).padStart(2, "0")} · {isVideo ? "video" : "photo"}
+          </p>
           <p className="truncate text-sm font-semibold text-white">{clue.title}</p>
         </div>
         <span
@@ -211,7 +346,9 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
 
       {/* viewport */}
       <div className="relative mx-3 flex-1 overflow-hidden rounded-3xl bg-ink-900">
-        {shot ? (
+        {shot && isVideo ? (
+          <video src={shot.url} controls playsInline className="h-full w-full bg-black object-contain" />
+        ) : shot ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={shot.url} alt="Captured preview" className="h-full w-full object-contain" />
         ) : (
@@ -235,11 +372,29 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
             </span>
           )}
         </div>
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/80 to-transparent p-4 font-mono text-[10px] text-slate-300">
+        {recording && (
+          <div className="pointer-events-none absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70 px-3 py-1 font-mono text-sm text-white">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-danger" />
+            {Math.floor(recSecs)}s / {maxVideoSeconds}s
+          </div>
+        )}
+        {progress && (
+          <div className="absolute inset-0 z-10 grid place-items-center bg-black/60">
+            <p className="flex items-center gap-2 text-sm text-white">
+              <Loader2 className="h-5 w-5 animate-spin text-neon" /> {progress}
+            </p>
+          </div>
+        )}
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/80 to-transparent p-4 font-mono text-[10px] text-slate-300",
+            shot && isVideo && "hidden",
+          )}
+        >
           <span>
             {ts.toLocaleDateString("en-IN")} {ts.toLocaleTimeString("en-IN")}
             <br />
-            {shot ? (shot.source === "camera" ? "LIVE CAPTURE" : "DEVICE UPLOAD") : "REC · LIVE"}
+            {shot ? (shot.source === "camera" ? "LIVE CAPTURE" : "DEVICE UPLOAD") : recording ? "● RECORDING" : "LIVE"}
           </span>
           {position && (
             <span className="text-right">
@@ -277,7 +432,7 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
               <RotateCcw className="h-5 w-5" /> Retake
             </Button>
             <Button variant="primary" size="lg" onClick={submit} loading={sending}>
-              <Send className="h-5 w-5" /> Submit photo
+              <Send className="h-5 w-5" /> Submit {isVideo ? "video" : "photo"}
             </Button>
           </>
         ) : (
@@ -295,20 +450,41 @@ export function CameraCapture({ open, onClose, clue, verified, position, allowGa
                   >
                     <ImageUp className="h-5 w-5" />
                   </button>
-                  <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onFile} />
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept={isVideo ? "video/mp4,video/webm,video/quicktime" : "image/jpeg,image/png,image/webp"}
+                    className="hidden"
+                    onChange={onFile}
+                  />
                 </>
               )}
             </div>
-            <button
-              onClick={capture}
-              disabled={status !== "live"}
-              aria-label="Capture photo"
-              className="grid h-20 w-20 place-items-center rounded-full border-4 border-white/80 transition active:scale-95 disabled:opacity-40"
-            >
-              <span className="h-[60px] w-[60px] rounded-full bg-neon shadow-[0_0_30px_rgba(57,255,136,.6)]" />
-            </button>
+            {isVideo ? (
+              <button
+                onClick={recording ? stopRecording : startRecording}
+                disabled={status !== "live"}
+                aria-label={recording ? "Stop recording" : "Start recording"}
+                className="grid h-20 w-20 place-items-center rounded-full border-4 border-white/80 transition active:scale-95 disabled:opacity-40"
+              >
+                {recording ? (
+                  <Square className="h-8 w-8 fill-danger text-danger" />
+                ) : (
+                  <Circle className="h-[60px] w-[60px] fill-danger text-danger" />
+                )}
+              </button>
+            ) : (
+              <button
+                onClick={capture}
+                disabled={status !== "live"}
+                aria-label="Capture photo"
+                className="grid h-20 w-20 place-items-center rounded-full border-4 border-white/80 transition active:scale-95 disabled:opacity-40"
+              >
+                <span className="h-[60px] w-[60px] rounded-full bg-neon shadow-[0_0_30px_rgba(57,255,136,.6)]" />
+              </button>
+            )}
             <div className="w-14">
-              {multiCam && (
+              {multiCam && !recording && (
                 <button onClick={flip} className="grid h-12 w-12 place-items-center rounded-full bg-white/10 text-white" aria-label="Switch camera">
                   <SwitchCamera className="h-5 w-5" />
                 </button>

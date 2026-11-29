@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Camera, LayoutDashboard, LogOut, Map, Menu, Puzzle, Radio, Settings, Trophy, Users, Volume2, VolumeX, X } from "lucide-react";
+import { Bell, BellRing, Camera, LayoutDashboard, LogOut, Map, Menu, Puzzle, Radio, Settings, Trophy, Users, Volume2, VolumeX, X } from "lucide-react";
 import { Badge, Logo, statusTone } from "@/components/ui";
 import { cn, api } from "@/lib/utils";
 import type { AdminRole } from "@/lib/types";
@@ -13,7 +13,7 @@ const NAV = [
   { href: "/admin/teams", label: "Teams", icon: Users },
   { href: "/admin/clues", label: "Clues", icon: Puzzle, min: "organiser" as AdminRole },
   { href: "/admin/map", label: "Live Map", icon: Map },
-  { href: "/admin/submissions", label: "Photo Submissions", icon: Camera },
+  { href: "/admin/submissions", label: "Photo & Video", icon: Camera },
   { href: "/admin/alerts", label: "Alerts", icon: Bell },
   { href: "/admin/leaderboard", label: "Leaderboard", icon: Trophy },
   { href: "/admin/settings", label: "Event Settings", icon: Settings, min: "organiser" as AdminRole },
@@ -30,7 +30,7 @@ export function AdminShell({ email, role, children }: { email: string; role: Adm
 function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const { event, unread, realtime, sound, setSound, email, role, can } = useAdmin();
+  const { event, unread, realtime, sound, setSound, desktop, enableDesktop, email, role, can } = useAdmin();
   const [open, setOpen] = useState(false);
 
   async function logout() {
@@ -115,6 +115,21 @@ function Shell({ children }: { children: React.ReactNode }) {
           >
             <Radio className="h-3 w-3" /> {realtime === "live" ? "Realtime" : realtime === "off" ? "Disconnected" : "Connecting"}
           </span>
+          {(desktop === "default" || desktop === "denied") && (
+            <button
+              onClick={enableDesktop}
+              disabled={desktop === "denied"}
+              className="hidden items-center gap-1.5 rounded-lg border border-amber/30 px-2.5 py-1 text-[11px] text-amber hover:bg-amber/10 disabled:opacity-60 sm:inline-flex"
+              title={desktop === "denied" ? "Notifications are blocked for this site in your browser settings" : "Get alerts even when this tab is in the background"}
+            >
+              <BellRing className="h-3.5 w-3.5" /> {desktop === "denied" ? "Alerts blocked" : "Enable alerts"}
+            </button>
+          )}
+          {desktop === "default" && (
+            <button onClick={enableDesktop} className="rounded-lg p-2 text-amber hover:bg-white/5 sm:hidden" aria-label="Enable system alerts">
+              <BellRing className="h-4 w-4" />
+            </button>
+          )}
           <button onClick={() => setSound(!sound)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5" aria-label="Toggle sound alerts" title="Sound alerts">
             {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>

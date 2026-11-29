@@ -40,6 +40,9 @@ export const GET = route<Ctx>(async (_req, { params }) => {
 });
 
 const schema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("approve") }),
+  z.object({ action: z.literal("reject"), reason: z.string().max(300).optional() }),
+  z.object({ action: z.literal("restore_clue") }),
   z.object({ action: z.literal("disable") }),
   z.object({ action: z.literal("enable") }),
   z.object({ action: z.literal("disqualify"), reason: z.string().max(300).optional() }),
@@ -69,6 +72,38 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
   let extra: Record<string, unknown> = {};
 
   switch (body.action) {
+    case "approve":
+      if (team.status !== "pending") throw new HttpError(409, "This team is not waiting for approval.");
+      await set({ status: "active" });
+      await notify(db, {
+        event_id: event.id,
+        team,
+        type: "team_approved",
+        severity: "success",
+        message: `✅ Team ${team.name} approved — they can play now.`,
+      });
+      break;
+    case "reject":
+      await set({ status: "disabled" });
+      await notify(db, {
+        event_id: event.id,
+        team,
+        type: "team_rejected",
+        severity: "info",
+        message: `🚫 Team ${team.name} registration rejected${body.reason ? `: ${body.reason}` : ""}.`,
+      });
+      break;
+    case "restore_clue": {
+      const { data: rows } = await db
+        .from("team_progress")
+        .update({ reveal_count: 0, burned_at: null, burned_reason: null })
+        .eq("team_id", team.id)
+        .eq("status", "active")
+        .select("id");
+      if (!rows?.length) throw new HttpError(409, "Team has no active clue.");
+      await notify(db, { event_id: event.id, team, type: "clue_restored", severity: "info", message: `♻️ Team ${team.name} – Clue view restored by organiser.` });
+      break;
+    }
     case "disable":
       await set({ status: "disabled" });
       break;

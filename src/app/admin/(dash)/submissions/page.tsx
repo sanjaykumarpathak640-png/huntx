@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Camera, Check, Download, Flag, ImageOff, MapPin, RotateCcw, X } from "lucide-react";
+import { Camera, Check, Download, Flag, ImageOff, MapPin, RotateCcw, Video, X } from "lucide-react";
 import { Badge, Button, Card, Empty, Field, Input, Modal, Spinner, Textarea, statusTone } from "@/components/ui";
 import { HuntMap } from "@/components/map";
 import { useToast } from "@/components/toast";
@@ -12,7 +12,7 @@ type Sub = SubmissionRow & {
   url: string | null;
   reviewed_at: string | null;
   teams: { id: string; name: string; team_uid: string };
-  clues: { order_index: number; title: string; points: number; radius_m: number } | null;
+  clues: { order_index: number; title: string; points: number; radius_m: number; capture_mode?: string } | null;
 };
 
 const FILTERS = ["pending", "flagged", "approved", "retake_requested", "rejected", "all"] as const;
@@ -29,7 +29,7 @@ export default function SubmissionsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="hud-label">Manual verification</p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-white">Photo submissions</h1>
+          <h1 className="mt-1 font-display text-2xl font-bold text-white">Photo &amp; video submissions</h1>
           <p className="mt-1 text-xs text-slate-500">Metadata helps, but never proves a photo is genuine — always review the image itself.</p>
         </div>
         {can("organiser") && (
@@ -61,7 +61,9 @@ export default function SubmissionsPage() {
           {subs.map((s) => (
             <button key={s.id} onClick={() => setOpen(s)} className="glass group overflow-hidden text-left transition hover:border-neon/30">
               <div className="relative aspect-[4/3] bg-ink-900">
-                {s.url ? (
+                {s.url && s.media_kind === "video" ? (
+                  <video src={`${s.url}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                ) : s.url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={s.url} alt={`Clue ${s.clues?.order_index} by ${s.teams.name}`} className="h-full w-full object-cover transition group-hover:scale-[1.02]" loading="lazy" />
                 ) : (
@@ -70,6 +72,11 @@ export default function SubmissionsPage() {
                 <div className="absolute left-2 top-2 flex gap-1">
                   <Badge tone={statusTone[s.status]} className="bg-ink-950/80">{s.status.replace("_", " ")}</Badge>
                   {s.is_late && <Badge tone="amber" className="bg-ink-950/80">late</Badge>}
+                  {s.media_kind === "video" && (
+                    <Badge tone="violet" className="bg-ink-950/80">
+                      <Video className="mr-1 inline h-3 w-3" />video{s.duration_s ? ` ${Math.round(s.duration_s)}s` : ""}
+                    </Badge>
+                  )}
                 </div>
                 {s.flag_reasons.length > 0 && (
                   <span className="absolute right-2 top-2 rounded-full bg-danger p-1 text-white"><Flag className="h-3 w-3" /></span>
@@ -96,7 +103,8 @@ export default function SubmissionsPage() {
 function ReviewModal({ sub, onClose, onDone }: { sub: Sub; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const [comment, setComment] = useState(sub.admin_comment ?? "");
-  const [points, setPoints] = useState<number>(sub.points_awarded ?? sub.clues?.points ?? 100);
+  const split = sub.clues?.capture_mode === "both" ? 2 : 1;
+  const [points, setPoints] = useState<number>(sub.points_awarded ?? Math.round((sub.clues?.points ?? 100) / split));
   const [busy, setBusy] = useState<string | null>(null);
 
   async function review(status: string) {
@@ -120,6 +128,7 @@ function ReviewModal({ sub, onClose, onDone }: { sub: Sub; onClose: () => void; 
     ["Clue", `#${sub.clues?.order_index} · ${sub.clues?.title}`],
     ["Captured (device)", fmtTime(sub.captured_at)],
     ["Submitted (server)", fmtTime(sub.created_at)],
+    ["Type", sub.media_kind === "video" ? `Video${sub.duration_s ? ` · ${Math.round(sub.duration_s)} s` : ""}` : "Photo"],
     ["Source", sub.source === "camera" ? "Live camera" : <span className="text-amber">Device upload</span>],
     ["Location verified", sub.location_verified ? <span className="text-neon">Yes</span> : <span className="text-amber">No</span>],
     ["GPS", sub.lat != null ? `${sub.lat.toFixed(5)}, ${sub.lng?.toFixed(5)} (±${Math.round(sub.accuracy ?? 0)} m)` : "—"],
@@ -128,10 +137,12 @@ function ReviewModal({ sub, onClose, onDone }: { sub: Sub; onClose: () => void; 
   ];
 
   return (
-    <Modal open onClose={onClose} wide title="Review photo">
+    <Modal open onClose={onClose} wide title={sub.media_kind === "video" ? "Review video" : "Review photo"}>
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <div>
-          {sub.url ? (
+          {sub.url && sub.media_kind === "video" ? (
+            <video src={sub.url} controls playsInline className="max-h-[60vh] w-full rounded-xl bg-black" />
+          ) : sub.url ? (
             <a href={sub.url} target="_blank" rel="noreferrer">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={sub.url} alt="Submission" className="max-h-[60vh] w-full rounded-xl bg-black object-contain" />

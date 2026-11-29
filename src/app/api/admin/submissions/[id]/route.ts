@@ -4,7 +4,8 @@ import { requireAdminEvent } from "@/lib/server/admin-helpers";
 import { completeActiveClue } from "@/lib/server/progress";
 import { award } from "@/lib/server/scoring";
 import { notify } from "@/lib/server/notify";
-import type { ClueRow, TeamRow } from "@/lib/types";
+import { requiredKinds } from "@/lib/media";
+import type { ClueRow, MediaKind, TeamRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: { id: string } };
@@ -29,8 +30,12 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
   if (!sub) throw new HttpError(404, "Submission not found.");
   const team = sub.teams as TeamRow;
   const clue = sub.clues as ClueRow;
+  const kind = (sub.media_kind ?? "photo") as MediaKind;
+  const kinds = requiredKinds(clue);
+  // A photo + video task splits the clue's points between the two captures.
+  const defaultPoints = kinds.length > 1 ? Math.round(clue.points / kinds.length) : clue.points;
 
-  const points = body.status === "approved" ? body.points ?? clue.points : null;
+  const points = body.status === "approved" ? body.points ?? defaultPoints : null;
   const { error } = await db
     .from("photo_submissions")
     .update({
@@ -47,20 +52,31 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
   }
 
   // Keep the photo ledger entry consistent with the review state.
-  await db.from("scoring_records").delete().eq("team_id", team.id).eq("clue_id", clue.id).eq("kind", "photo");
+  await db.from("scoring_records").delete().eq("team_id", team.id).eq("clue_id", clue.id).eq("kind", kind);
   if (body.status === "approved" && points) {
     await award(db, {
       team_id: team.id,
       clue_id: clue.id,
-      kind: "photo",
+      kind,
       points,
-      reason: `Photo approved – Clue ${clue.order_index}`,
+      reason: `${kind === "video" ? "Video" : "Photo"} approved – Clue ${clue.order_index}`,
       created_by: user.id,
     });
   }
 
   // Approval unlocks the next clue when the rule says so.
-  if (body.status === "approved" && clue.unlock_rule === "on_approval") {
+  let allApproved = true;
+  if (kinds.length > 1) {
+    const { data: approved } = await db
+      .from("photo_submissions")
+      .select("media_kind")
+      .eq("team_id", team.id)
+      .eq("clue_id", clue.id)
+      .eq("status", "approved");
+    const have = new Set((approved ?? []).map((r) => r.media_kind));
+    allApproved = kinds.every((k) => have.has(k));
+  }
+  if (body.status === "approved" && clue.unlock_rule === "on_approval" && allApproved) {
     const { data: prog } = await db
       .from("team_progress")
       .select("id")
@@ -78,7 +94,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
     type: `submission_${body.status}`,
     severity: body.status === "approved" ? "success" : body.status === "flagged" ? "warning" : "info",
     clue_number: clue.order_index,
-    message: `${icon} Team ${team.name} – Clue ${clue.order_index} photo ${body.status.replace("_", " ")}${points ? ` (+${points})` : ""}.`,
+    message: `${icon} Team ${team.name} – Clue ${clue.order_index} ${kind} ${body.status.replace("_", " ")}${points ? ` (+${points})` : ""}.`,
   });
   return json({ ok: true });
 });

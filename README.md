@@ -21,6 +21,15 @@ A real-time photography treasure-hunt platform for **IIT Patna**. Teams decode c
 - **Teams:** type the **6-letter team code** (or scan the team QR). No username or password. New teams register with just a team name and names, then get their code. Organisers can issue a **New team code** at any time, which instantly signs out anyone using the old one.
 - **Organisers:** email + password at `/admin/login`. Only accounts in the `admins` table can enter. Change your password under **Event Settings → Your admin password**.
 
+## 🆕 Team flow, clue sets, video, live map
+- **Join → approve → play:** anyone opens the site, taps **Join Event**, creates a team and gets a code. The team waits on a "waiting for approval" screen while organisers get an alert (dashboard toast, sound, and a system notification if enabled). Approve or reject in **Teams → Pending**. Turn this off with *Event Settings → Approve new teams*.
+- **A different clue set per team:** **Teams → Assign clues** gives every team its own set in one click (different starting clue, or random order / random subset). **Manage → Clues** hand-picks and orders clues for one team. Each team sees its own clues as Clue 1, 2, 3…
+- **Photo and/or video tasks:** each clue asks for a photo, a video, or both (*Clues → Edit → Team must capture*). Videos are recorded live in the browser (with sound) and uploaded straight to the private bucket through a one-time signed URL, so size limits of serverless functions don't apply.
+- **Clue protection:** clue text/image appears only while the team presses and holds, for a limited number of timed views, under a moving team-name watermark. Leaving the page or pressing a screenshot key while it is open makes the clue vanish and alerts organisers (restore it from *Teams → Manage*). A web page cannot detect a second phone photographing the screen — the watermark makes such photos traceable.
+- **Live campus map:** approved teams share their position every few seconds while the hunt is live; it moves on **Live Map** instantly (Realtime), with each team's route and an alert when a team leaves the campus radius or blocks location.
+- **Leaving the site:** organisers are alerted when a team switches tab/app or locks the phone, and again when it comes back (with how long it was away).
+- Run `supabase/migrations/0003_team_flow.sql` once on an existing project (already included in `SETUP_ALL_IN_ONE.sql`).
+
 ## 🧩 Managing challenges
 **Admin → Clues:** add, edit, reorder, deactivate or **delete** challenges, attach a **challenge image** (shown to teams only once that clue unlocks), or **Upload CSV** to add many at once (a template download is provided).
 

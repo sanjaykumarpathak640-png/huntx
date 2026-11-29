@@ -13,6 +13,7 @@ export const clueSchema = z.object({
   deadline_at: z.string().datetime({ offset: true }).nullable().optional(),
   points: z.number().int().min(0).max(100000).default(100),
   photo_required: z.boolean().default(true),
+  capture_mode: z.enum(["photo", "video", "both"]).default("photo"),
   is_active: z.boolean().default(true),
   hint: z.string().trim().max(1000).nullable().optional(),
   hint_penalty: z.number().int().min(0).max(100000).default(20),

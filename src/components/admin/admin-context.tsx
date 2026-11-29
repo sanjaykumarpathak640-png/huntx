@@ -30,6 +30,9 @@ interface Ctx {
   realtime: "connecting" | "live" | "off";
   sound: boolean;
   setSound: (v: boolean) => void;
+  /** system (desktop / phone) notifications while the dashboard is in the background */
+  desktop: "unsupported" | "default" | "granted" | "denied";
+  enableDesktop: () => Promise<void>;
   markRead: (ids: string[] | "all") => Promise<void>;
   refreshMeta: () => Promise<void>;
   can: (min: AdminRole) => boolean;
@@ -43,6 +46,46 @@ export const useAdmin = () => {
 };
 
 const RANK: Record<AdminRole, number> = { reviewer: 1, organiser: 2, super_admin: 3 };
+
+/** Alerts worth a system notification even when the dashboard tab is hidden. */
+const PUSH_TYPES = new Set([
+  "team_pending",
+  "tab_switch",
+  "fullscreen_exit",
+  "returned",
+  "left_campus",
+  "location_off",
+  "clue_burned",
+  "suspicious_submission",
+  "gps_suspicious",
+  "team_flagged",
+  "submissions_locked",
+  "finished",
+]);
+
+function showSystem(title: string, opts: NotificationOptions) {
+  try {
+    const sn = new window.Notification(title, opts);
+    sn.onclick = () => {
+      window.focus();
+      sn.close();
+    };
+  } catch {
+    // Android Chrome only allows notifications through a service worker
+    navigator.serviceWorker?.getRegistration().then((r) => r?.showNotification(title, opts)).catch(() => {});
+  }
+}
+
+function systemNotify(n: Notification) {
+  if (typeof window === "undefined" || !("Notification" in window) || window.Notification.permission !== "granted") return;
+  if (document.visibilityState === "visible" && document.hasFocus()) return; // the toast is enough
+  showSystem(n.team_name ? `HuntX · ${n.team_name}` : "HuntX", {
+    body: n.message,
+    tag: n.id,
+    icon: "/icon-192.png",
+    requireInteraction: n.severity === "critical",
+  });
+}
 
 function beep(severity: string) {
   try {
@@ -74,6 +117,16 @@ export function AdminProvider({ role, email, children }: { role: AdminRole; emai
   const [realtime, setRealtime] = useState<Ctx["realtime"]>("connecting");
   const [sound, setSoundState] = useState(true);
   const soundRef = useRef(true);
+  const [desktop, setDesktop] = useState<Ctx["desktop"]>("default");
+  useEffect(() => {
+    setDesktop(typeof window !== "undefined" && "Notification" in window ? (window.Notification.permission as Ctx["desktop"]) : "unsupported");
+  }, []);
+  const enableDesktop = useCallback(async () => {
+    if (!("Notification" in window)) return setDesktop("unsupported");
+    const p = await window.Notification.requestPermission();
+    setDesktop(p as Ctx["desktop"]);
+    if (p === "granted") showSystem("HuntX alerts are on", { body: "You'll get alerts here even when this tab is in the background.", icon: "/icon-192.png" });
+  }, []);
 
   useEffect(() => {
     try {
@@ -117,7 +170,8 @@ export function AdminProvider({ role, email, children }: { role: AdminRole; emai
         const n = p.new as Notification;
         setNotifications((list) => [n, ...list].slice(0, 300));
         bump();
-        if (n.severity === "warning" || n.severity === "critical" || n.type === "photo_submitted" || n.type === "finished") {
+        if (PUSH_TYPES.has(n.type) || n.severity === "critical") systemNotify(n);
+        if (n.severity === "warning" || n.severity === "critical" || n.type === "photo_submitted" || n.type === "finished" || n.type === "returned") {
           toast({ kind: n.severity === "critical" ? "error" : n.severity === "warning" ? "warning" : n.severity === "success" ? "success" : "info", title: n.message });
         }
         if (soundRef.current && settings?.sound_alerts !== false) beep(n.severity);
@@ -145,6 +199,8 @@ export function AdminProvider({ role, email, children }: { role: AdminRole; emai
     realtime,
     sound,
     setSound,
+    desktop,
+    enableDesktop,
     markRead,
     refreshMeta,
     can: (min) => RANK[role] >= RANK[min],

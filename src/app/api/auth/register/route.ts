@@ -41,6 +41,7 @@ export const POST = route(async (req) => {
     .limit(1);
   if (nameTaken?.length) throw new HttpError(409, "That team name is already taken.");
 
+  const needsApproval = settings.require_approval;
   const username = await availableUsername(db, slugUsername(body.teamName));
   const email = teamEmail(username);
   // Random internal password — never shown; teams log in with their code.
@@ -62,6 +63,7 @@ export const POST = route(async (req) => {
       username,
       leader_name: body.leaderName,
       contact_email: body.contactEmail || null,
+      status: needsApproval ? "pending" : "active",
       ...codes,
     })
     .select("*")
@@ -77,14 +79,20 @@ export const POST = route(async (req) => {
     ...others.map((name) => ({ team_id: team.id, name, is_leader: false })),
   ]);
   await db.from("profiles").upsert({ id: created.user.id, team_id: team.id, role: "participant" });
+  const memberList = [body.leaderName, ...others].join(", ");
   await notify(db, {
     event_id: event.id,
     team,
-    type: "team_registered",
-    severity: "info",
-    message: `🆕 Team ${team.name} registered (${others.length + 1} members).`,
+    type: needsApproval ? "team_pending" : "team_registered",
+    severity: needsApproval ? "warning" : "info",
+    message: needsApproval
+      ? `🆕 Team ${team.name} wants to join (${memberList}). Approve it in Teams → Pending.`
+      : `🆕 Team ${team.name} registered (${others.length + 1} members).`,
   });
 
   await signInAsEmail(email);
-  return json({ ok: true, team: { name: team.name, team_uid: team.team_uid, join_code: team.join_code }, redirect: "/hunt" }, 201);
+  return json(
+    { ok: true, pending: needsApproval, team: { name: team.name, team_uid: team.team_uid, join_code: team.join_code }, redirect: "/hunt" },
+    201,
+  );
 });

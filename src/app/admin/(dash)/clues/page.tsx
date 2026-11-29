@@ -32,6 +32,7 @@ const empty = (): Partial<ClueRow> => ({
   deadline_at: null,
   points: 100,
   photo_required: true,
+  capture_mode: "photo",
   is_active: true,
   hint: "",
   hint_penalty: 20,
@@ -150,7 +151,13 @@ export default function CluesPage() {
                   <Badge>{c.language}</Badge>
                   {c.time_limit_minutes && <Badge>{c.time_limit_minutes} min</Badge>}
                   {c.reveal_zone && <Badge tone="amber">zone revealed</Badge>}
-                  {!c.photo_required && <Badge tone="violet">no photo</Badge>}
+                  {!c.photo_required ? (
+                    <Badge tone="violet">no capture</Badge>
+                  ) : c.capture_mode === "video" ? (
+                    <Badge tone="violet">🎥 video</Badge>
+                  ) : c.capture_mode === "both" ? (
+                    <Badge tone="violet">📸 + 🎥</Badge>
+                  ) : null}
                 </div>
                 <p className="mt-1 line-clamp-2 text-sm text-slate-400">{c.body}</p>
                 <p className="mt-1 font-mono text-[11px] text-slate-600">
@@ -245,6 +252,7 @@ function ClueEditor({ initial, onClose, onSaved }: { initial: Partial<ClueRow>; 
       deadline_at: c.deadline_at ? new Date(c.deadline_at).toISOString() : null,
       points: Number(c.points),
       photo_required: c.photo_required,
+      capture_mode: c.capture_mode ?? "photo",
       is_active: c.is_active,
       hint: c.hint || null,
       hint_penalty: Number(c.hint_penalty),
@@ -366,7 +374,16 @@ function ClueEditor({ initial, onClose, onSaved }: { initial: Partial<ClueRow>; 
             </Select>
           </Field>
           <div className="space-y-3 rounded-xl border border-white/10 p-3">
-            <Switch checked={Boolean(c.photo_required)} onChange={(v) => set("photo_required", v)} label="Photo submission required" />
+            <Switch checked={Boolean(c.photo_required)} onChange={(v) => set("photo_required", v)} label="Capture required" description="Off = GPS check only, no photo/video." />
+            {c.photo_required && (
+              <Field label="Team must capture">
+                <Select value={c.capture_mode ?? "photo"} onChange={(e) => set("capture_mode", e.target.value as ClueRow["capture_mode"])}>
+                  <option value="photo">📸 A photo</option>
+                  <option value="video">🎥 A video</option>
+                  <option value="both">📸 + 🎥 A photo and a video</option>
+                </Select>
+              </Field>
+            )}
             <Switch checked={Boolean(c.is_active)} onChange={(v) => set("is_active", v)} label="Active" description="Inactive clues are skipped by every team." />
             <Switch checked={Boolean(c.reveal_zone)} onChange={(v) => set("reveal_zone", v)} label="Reveal approximate zone" description="Shows participants a wide circle that contains (but isn't centred on) the target." />
           </div>
@@ -399,12 +416,12 @@ function ClueEditor({ initial, onClose, onSaved }: { initial: Partial<ClueRow>; 
 
 /* ---------------- CSV bulk upload ---------------- */
 
-const CSV_HEADERS = ["title", "clue", "clue_hindi", "latitude", "longitude", "radius_m", "points", "time_limit_min", "hint", "hint_penalty", "difficulty", "photo_required"];
+const CSV_HEADERS = ["title", "clue", "clue_hindi", "latitude", "longitude", "radius_m", "points", "time_limit_min", "hint", "hint_penalty", "difficulty", "photo_required", "capture"];
 const TEMPLATE =
   CSV_HEADERS.join(",") +
   "\n" +
-  '"Silent Shelves","A thousand voices sleep here, yet none may speak.","",25.5357,84.8512,35,120,25,"Books, not people.",25,medium,yes\n' +
-  '"Fuel for Thought","Where minds refuel between lectures.","जहाँ लेक्चर के बीच दिमाग़ रिचार्ज होता है।",25.5371,84.853,35,120,25,"Follow the chai.",25,easy,yes\n';
+  '"Silent Shelves","A thousand voices sleep here, yet none may speak.","",25.5357,84.8512,35,120,25,"Books, not people.",25,medium,yes,photo\n' +
+  '"Fuel for Thought","Where minds refuel between lectures.","जहाँ लेक्चर के बीच दिमाग़ रिचार्ज होता है।",25.5371,84.853,35,120,25,"Follow the chai.",25,easy,yes,both\n';
 
 function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -465,6 +482,7 @@ function rowsToClues(text: string) {
       hint: col(r, "hint") || null,
       hint_penalty: num(col(r, "hint_penalty"), 20),
       photo_required: !/^(no|false|0|n)$/i.test(col(r, "photo_required")),
+      capture_mode: (["photo", "video", "both"].includes(col(r, "capture").toLowerCase()) ? col(r, "capture").toLowerCase() : "photo") as "photo" | "video" | "both",
       is_active: true,
       unlock_rule: "on_submission",
       reveal_zone: false,

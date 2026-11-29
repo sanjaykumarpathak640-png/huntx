@@ -47,8 +47,8 @@ export default async function Home() {
             <Link href="/admin/login" className="hidden h-9 items-center gap-1.5 rounded-xl px-3 text-sm text-slate-400 hover:bg-white/5 hover:text-white sm:inline-flex">
               <KeyRound className="h-4 w-4" /> Admin Login
             </Link>
-            <Link href="/join" className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-neon px-4 text-sm font-semibold text-ink-950 shadow-neon hover:bg-neon-glow">
-              Join Hunt <ArrowRight className="h-4 w-4" />
+            <Link href="/join?tab=register" className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-neon px-4 text-sm font-semibold text-ink-950 shadow-neon hover:bg-neon-glow">
+              Join Event <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </nav>
@@ -75,8 +75,11 @@ export default async function Home() {
                 "HuntX turns the Bihta campus into a live game board. Cryptic clues, GPS-verified checkpoints and camera-only submissions — tracked in real time by the organisers."}
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href="/join" className="inline-flex h-12 items-center gap-2 rounded-xl bg-neon px-6 font-semibold text-ink-950 shadow-neon transition hover:bg-neon-glow">
-                Join Hunt <ArrowRight className="h-4 w-4" />
+              <Link href="/join?tab=register" className="inline-flex h-12 items-center gap-2 rounded-xl bg-neon px-6 font-semibold text-ink-950 shadow-neon transition hover:bg-neon-glow">
+                Join Event · Create team <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link href="/join" className="inline-flex h-12 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-6 text-slate-200 hover:bg-white/[0.08]">
+                I have a team code
               </Link>
               <Link href="/leaderboard" className="inline-flex h-12 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-6 text-slate-200 hover:bg-white/[0.08]">
                 <Trophy className="h-4 w-4 text-amber" /> Live leaderboard

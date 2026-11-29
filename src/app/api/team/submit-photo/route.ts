@@ -2,11 +2,7 @@ import { createHash, randomUUID } from "crypto";
 import { HttpError, json, route } from "@/lib/server/http";
 import { requireTeam } from "@/lib/server/auth";
 import { rateLimit } from "@/lib/server/rate-limit";
-import { completeActiveClue, syncTeamProgress } from "@/lib/server/progress";
-import { eventPhase } from "@/lib/event-time";
-import { notify } from "@/lib/server/notify";
-import { award } from "@/lib/server/scoring";
-import type { SubmissionRow } from "@/lib/types";
+import { afterSubmission, checkEligibility, timeFlags } from "@/lib/server/submission";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -28,17 +24,13 @@ const numOrNull = (v: FormDataEntryValue | null) => {
 /**
  * Photo upload. The file is uploaded by the server into a PRIVATE bucket
  * (no public URLs). Every rule (event live, clue unlocked, GPS-before-photo,
- * deadline, one live submission per clue, duplicate image) is enforced here.
+ * deadline, one live photo per clue, duplicate image) is enforced here.
  * Metadata is recorded for organiser review — it is NOT proof by itself.
  */
 export const POST = route(async (req) => {
   const ctx = await requireTeam();
   const { db, team, event, settings } = ctx;
   rateLimit(`photo:${team.id}`, 4, 60_000);
-
-  if (eventPhase(event) !== "live") throw new HttpError(409, "Submissions are closed — the hunt is not live.");
-  if (team.status !== "active") throw new HttpError(403, "Your team cannot submit right now.");
-  if (team.submissions_locked) throw new HttpError(403, "Submissions are locked for your team. Contact an organiser.");
 
   let form: FormData;
   try {
@@ -55,7 +47,6 @@ export const POST = route(async (req) => {
   const accuracy = numOrNull(form.get("accuracy"));
 
   if (!(file instanceof Blob)) throw new HttpError(400, "Photo missing.");
-  if (!/^[0-9a-f-]{36}$/i.test(clueId)) throw new HttpError(400, "Invalid clue.");
   if (source === "gallery" && !settings.photo.allow_gallery_upload) {
     throw new HttpError(403, "Gallery uploads are disabled. Use the in-app camera.");
   }
@@ -66,47 +57,10 @@ export const POST = route(async (req) => {
   const mime = sniffMime(buf);
   if (!mime) throw new HttpError(415, "Unsupported image format.");
 
-  // ---- eligibility ----
-  const sync = await syncTeamProgress(db, team, event, settings);
-  const clue = sync.clues.find((c) => c.id === clueId);
-  if (!clue) throw new HttpError(404, "Clue not available.");
-  const progress = sync.progress.find((p) => p.clue_id === clueId);
-  if (!progress) throw new HttpError(403, "This clue is still locked.");
+  const elig = await checkEligibility(ctx, clueId, "photo");
+  const { clue, progress } = elig;
 
-  const { data: prevData } = await db
-    .from("photo_submissions")
-    .select("*")
-    .eq("team_id", team.id)
-    .eq("clue_id", clueId)
-    .order("created_at", { ascending: false });
-  const prev = (prevData ?? []) as SubmissionRow[];
-  const latest = prev[0];
-  if (latest && ["pending", "approved", "flagged"].includes(latest.status)) {
-    throw new HttpError(409, "A photo for this clue is already submitted.");
-  }
-  const isActive = progress.status === "active";
-  const isRetake = latest?.status === "retake_requested";
-  if (!isActive && !isRetake) throw new HttpError(403, "This clue is closed for submissions.");
-  if (!isActive && latest?.status === "rejected") throw new HttpError(403, "This clue's submission was rejected.");
-
-  if (settings.gps.require_before_photo && !progress.location_verified_at) {
-    throw new HttpError(403, "Verify your location before submitting a photo.");
-  }
-
-  const now = Date.now();
-  let isLate = false;
-  if (isActive && progress.deadline_at && now > Date.parse(progress.deadline_at)) {
-    if (!settings.photo.allow_late_submissions) throw new HttpError(403, "The deadline for this clue has passed.");
-    isLate = true;
-  }
-
-  // ---- integrity checks (flag for review) ----
-  const flags: string[] = [];
-  if (capturedAtRaw == null) flags.push("No capture timestamp");
-  else if (capturedAtRaw > now + 60_000) flags.push("Capture time is in the future (device clock?)");
-  else if (now - capturedAtRaw > 15 * 60_000) flags.push("Photo captured more than 15 minutes before submission");
-  if (source === "gallery") flags.push("Uploaded from gallery (not live camera)");
-
+  const flags = timeFlags(capturedAtRaw, source);
   const sha256 = createHash("sha256").update(buf).digest("hex");
   const { data: dup } = await db.from("photo_submissions").select("id,team_id").eq("sha256", sha256).limit(1);
   if (dup?.length) {
@@ -120,7 +74,6 @@ export const POST = route(async (req) => {
     });
   }
 
-  // ---- upload to private storage ----
   const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
   const path = `${event.id}/${team.id}/${clue.id}/${randomUUID()}.${ext}`;
   const up = await db.storage.from("submissions").upload(path, buf, { contentType: mime, upsert: false });
@@ -139,13 +92,14 @@ export const POST = route(async (req) => {
       sha256,
       mime,
       file_size: buf.length,
+      media_kind: "photo",
       source,
       captured_at: capturedAtRaw ? new Date(capturedAtRaw).toISOString() : null,
       lat,
       lng,
       accuracy,
       location_verified: Boolean(progress.location_verified_at),
-      is_late: isLate,
+      is_late: elig.isLate,
       status,
       flag_reasons: flags,
     })
@@ -157,32 +111,6 @@ export const POST = route(async (req) => {
     throw new HttpError(500, "Could not save submission.");
   }
 
-  if (isActive) await db.from("team_progress").update({ submitted_at: new Date().toISOString() }).eq("id", progress.id);
-  if (isLate) {
-    await award(db, {
-      team_id: team.id,
-      clue_id: clue.id,
-      kind: "late",
-      points: -settings.scoring.late_penalty,
-      reason: `Late submission – Clue ${clue.order_index}`,
-    });
-  }
-
-  await notify(db, {
-    event_id: event.id,
-    team,
-    type: status === "flagged" ? "suspicious_submission" : "photo_submitted",
-    severity: status === "flagged" ? "critical" : flags.length ? "warning" : "info",
-    clue_number: clue.order_index,
-    message:
-      status === "flagged"
-        ? `🚩 Team ${team.name} – Suspicious photo on Clue ${clue.order_index}: ${flags.join("; ")}`
-        : `📸 Team ${team.name} – Photo submitted for Clue ${clue.order_index}${isRetake ? " (retake)" : ""}${isLate ? " (late)" : ""}.`,
-  });
-
-  if (isActive && clue.unlock_rule === "on_submission") {
-    await completeActiveClue(db, team, event, settings, progress.id, { clueNumber: clue.order_index });
-  }
-
-  return json({ ok: true, submission: sub, late: isLate, flagged: status === "flagged" }, 201);
+  await afterSubmission(ctx, elig, "photo", { status, flags });
+  return json({ ok: true, submission: sub, late: elig.isLate, flagged: status === "flagged" }, 201);
 });

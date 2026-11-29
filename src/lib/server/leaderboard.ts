@@ -36,7 +36,7 @@ export async function computeLeaderboard(
 
   const start = Date.parse(event.start_at);
   const rows: LeaderboardRow[] = teams
-    .filter((t) => t.status !== "disabled")
+    .filter((t) => t.status !== "disabled" && t.status !== "pending")
     .map((t) => ({
       rank: null,
       team_id: t.id,

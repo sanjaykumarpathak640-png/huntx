@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { Ban, Copy, Download, Eye, KeyRound, Lock, MinusCircle, PlusCircle, QrCode, RotateCcw, Search, ShieldOff, Unlock, UserPlus, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, Check, Copy, Download, Eye, EyeOff, KeyRound, Lock, MinusCircle, PlusCircle, Puzzle, QrCode, RotateCcw, Search, ShieldOff, Shuffle, Unlock, UserPlus, Users, X } from "lucide-react";
 import { Badge, Button, Card, Empty, Field, Input, Modal, Spinner, statusTone } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { useAdmin, useAdminData } from "@/components/admin/admin-context";
@@ -29,7 +29,23 @@ export default function TeamsPage() {
   const { can } = useAdmin();
   const { data, loading, reload } = useAdminData<{ teams: TeamListRow[] }>("/api/admin/teams");
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<"all" | "active" | "flagged" | "finished" | "disqualified">("all");
+  const [filter, setFilter] = useState<"all" | "pending" | "active" | "flagged" | "finished" | "disqualified">("all");
+  const [assigning, setAssigning] = useState(false);
+  const [busyTeam, setBusyTeam] = useState<string | null>(null);
+  const pendingCount = (data?.teams ?? []).filter((t) => t.status === "pending").length;
+
+  async function decide(t: TeamListRow, action: "approve" | "reject") {
+    setBusyTeam(t.id + action);
+    try {
+      await api(`/api/admin/teams/${t.id}`, { method: "PATCH", body: JSON.stringify({ action }) });
+      toast({ kind: action === "approve" ? "success" : "info", title: action === "approve" ? `${t.name} approved` : `${t.name} rejected` });
+      reload();
+    } catch (e) {
+      toast({ kind: "error", title: (e as Error).message });
+    } finally {
+      setBusyTeam(null);
+    }
+  }
   const [creating, setCreating] = useState(false);
   const [creds, setCreds] = useState<Creds | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
@@ -50,7 +66,12 @@ export default function TeamsPage() {
           <p className="hud-label">Roster</p>
           <h1 className="mt-1 font-display text-2xl font-bold text-white">Teams</h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {can("organiser") && (
+            <Button onClick={() => setAssigning(true)}>
+              <Puzzle className="h-4 w-4" /> Assign clues
+            </Button>
+          )}
           {can("organiser") && (
             <a href="/api/admin/export?type=teams" className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/10 px-3 text-sm text-slate-300 hover:bg-white/5">
               <Download className="h-4 w-4" /> CSV
@@ -64,15 +85,28 @@ export default function TeamsPage() {
         </div>
       </div>
 
+      {pendingCount > 0 && (
+        <button
+          onClick={() => setFilter("pending")}
+          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-4 text-left text-sm text-amber"
+        >
+          <span>
+            ⏳ <b>{pendingCount}</b> team{pendingCount > 1 ? "s are" : " is"} waiting for approval. They cannot play until you approve them.
+          </span>
+          <span className="shrink-0 text-xs underline">Review</span>
+        </button>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID, code, leader…" className="pl-9" />
         </div>
         <div className="flex max-w-full overflow-x-auto rounded-xl border border-white/10 p-1 text-xs">
-          {(["all", "active", "flagged", "finished", "disqualified"] as const).map((f) => (
+          {(["all", "pending", "active", "flagged", "finished", "disqualified"] as const).map((f) => (
             <button key={f} onClick={() => setFilter(f)} className={cn("rounded-lg px-3 py-1.5 capitalize", filter === f ? "bg-white/10 text-white" : "text-slate-500")}>
               {f}
+              {f === "pending" && pendingCount > 0 && <span className="ml-1 rounded-full bg-amber px-1.5 text-[10px] font-bold text-ink-950">{pendingCount}</span>}
             </button>
           ))}
         </div>
@@ -103,6 +137,12 @@ export default function TeamsPage() {
                 {t.warning_count > 0 && <Badge tone="amber">⚠ {t.warning_count}</Badge>}
                 <span className="ml-1">{t.current_clue ? `Clue ${t.current_clue.number}${t.current_clue.verified ? " ✓" : ""}` : `${t.completed} done`}</span>
               </div>
+              {t.status === "pending" && can("organiser") && (
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <Button size="sm" variant="primary" onClick={() => decide(t, "approve")} loading={busyTeam === t.id + "approve"}><Check className="h-4 w-4" /> Approve</Button>
+                  <Button size="sm" variant="danger" onClick={() => decide(t, "reject")} loading={busyTeam === t.id + "reject"}><X className="h-4 w-4" /> Reject</Button>
+                </div>
+              )}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Button size="sm" variant="ghost" onClick={() => setQr(t)}><QrCode className="h-4 w-4" /> Code / QR</Button>
                 <Button size="sm" variant="secondary" onClick={() => setDetail(t.id)}><Eye className="h-4 w-4" /> Manage</Button>
@@ -154,6 +194,12 @@ export default function TeamsPage() {
                   <td className="px-4 py-3 text-xs text-slate-500">{t.last_location_at ? fmtTime(t.last_location_at) : "—"}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">
+                      {t.status === "pending" && can("organiser") && (
+                        <>
+                          <Button size="sm" variant="primary" onClick={() => decide(t, "approve")} loading={busyTeam === t.id + "approve"}><Check className="h-4 w-4" /> Approve</Button>
+                          <Button size="sm" variant="danger" onClick={() => decide(t, "reject")} loading={busyTeam === t.id + "reject"} aria-label="Reject"><X className="h-4 w-4" /></Button>
+                        </>
+                      )}
                       <Button size="sm" variant="ghost" onClick={() => setQr(t)} aria-label="QR code">
                         <QrCode className="h-4 w-4" />
                       </Button>
@@ -170,6 +216,15 @@ export default function TeamsPage() {
         </>
       )}
 
+      {assigning && (
+        <AssignModal
+          onClose={() => setAssigning(false)}
+          onDone={() => {
+            setAssigning(false);
+            reload();
+          }}
+        />
+      )}
       <CreateTeamModal
         open={creating}
         onClose={() => setCreating(false)}
@@ -288,7 +343,7 @@ interface Detail {
 function TeamDetail({ id, onClose, onChanged, onCreds, toast }: { id: string; onClose: () => void; onChanged: () => void; onCreds: (c: Creds) => void; toast: ReturnType<typeof useToast> }) {
   const { can } = useAdmin();
   const { data, reload } = useAdminData<Detail>(`/api/admin/teams/${id}`);
-  const [tab, setTab] = useState<"progress" | "anticheat" | "gps" | "score">("progress");
+  const [tab, setTab] = useState<"progress" | "clues" | "anticheat" | "gps" | "score">("progress");
   const [pts, setPts] = useState({ points: 50, reason: "" });
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -328,8 +383,17 @@ function TeamDetail({ id, onClose, onChanged, onCreds, toast }: { id: string; on
             <span className="text-xs text-slate-500">Members: {data.members.map((m) => m.name + (m.is_leader ? " ★" : "")).join(", ")}</span>
           </div>
 
+          {org && t.status === "pending" && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber/40 bg-amber/10 p-3 text-sm text-amber">
+              <span className="flex-1">This team registered itself and is waiting for approval.</span>
+              <Button size="sm" variant="primary" onClick={() => act("approve")} loading={busy === "approve"}><Check className="h-3.5 w-3.5" /> Approve</Button>
+              <Button size="sm" variant="danger" onClick={() => act("reject")} loading={busy === "reject"}><X className="h-3.5 w-3.5" /> Reject</Button>
+            </div>
+          )}
+
           {org && (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <Button size="sm" onClick={() => act("restore_clue")} loading={busy === "restore_clue"} title="Bring back a clue that vanished (too many views / left the page)"><EyeOff className="h-3.5 w-3.5" /> Restore clue view</Button>
               <Button size="sm" onClick={() => act("unlock_next")} loading={busy === "unlock_next"}><Unlock className="h-3.5 w-3.5" /> Unlock next clue</Button>
               <Button size="sm" onClick={() => act("reset_gps_attempts")} loading={busy === "reset_gps_attempts"}><RotateCcw className="h-3.5 w-3.5" /> Reset GPS tries</Button>
               <Button size="sm" onClick={() => act("reset_warnings")} loading={busy === "reset_warnings"}><ShieldOff className="h-3.5 w-3.5" /> Reset warnings</Button>
@@ -364,7 +428,7 @@ function TeamDetail({ id, onClose, onChanged, onCreds, toast }: { id: string; on
           )}
 
           <div className="flex rounded-xl border border-white/10 p-1 text-xs">
-            {(["progress", "anticheat", "gps", "score"] as const).map((x) => (
+            {(["progress", ...(org ? (["clues"] as const) : []), "anticheat", "gps", "score"] as const).map((x) => (
               <button key={x} onClick={() => setTab(x)} className={cn("flex-1 rounded-lg py-1.5 capitalize", tab === x ? "bg-white/10 text-white" : "text-slate-500")}>
                 {x === "anticheat" ? `Anti-cheat (${data.anticheat.filter((a) => a.counted).length})` : x === "gps" ? `GPS (${data.verifications.length})` : x}
               </button>
@@ -387,12 +451,13 @@ function TeamDetail({ id, onClose, onChanged, onCreds, toast }: { id: string; on
                 {data.progress.length === 0 && <p className="text-slate-500">Not started.</p>}
               </ul>
             )}
+            {tab === "clues" && <TeamClues teamId={t.id} toast={toast} onSaved={onChanged} />}
             {tab === "anticheat" && (
               <ul className="space-y-1 font-mono text-xs">
                 {data.anticheat.map((a) => (
                   <li key={a.id} className={cn("flex justify-between gap-3 rounded px-2 py-1", a.counted && "bg-amber/5 text-amber")}>
                     <span>{fmtTime(a.created_at)}</span>
-                    <span className="flex-1">{a.type}{a.counted ? " · warning" : ""}{a.ignored ? " · ignored" : ""}</span>
+                    <span className="flex-1">{a.type.replace(/_/g, " ")}{a.counted ? " · warning" : ""}{a.ignored ? " · ignored" : ""}</span>
                   </li>
                 ))}
                 {data.anticheat.length === 0 && <p className="text-slate-500">No events.</p>}
@@ -445,5 +510,143 @@ function TeamDetail({ id, onClose, onChanged, onCreds, toast }: { id: string; on
         </p>
       </Modal>
     </Modal>
+  );
+}
+
+const MODES = [
+  { id: "rotate", title: "Different starting clue", body: "Every team gets the same clues, but each team starts at a different one. Teams spread across campus and can't follow each other." },
+  { id: "shuffle", title: "Random order per team", body: "Each team gets its own random order. Set a number to give each team a random subset." },
+  { id: "clear", title: "Same clues for everyone", body: "Remove custom sets: every team plays all active clues in the event order." },
+] as const;
+
+function AssignModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [mode, setMode] = useState<(typeof MODES)[number]["id"]>("rotate");
+  const [count, setCount] = useState<string>("");
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      const r = await api<{ teams: number; per_team: number }>("/api/admin/teams/assign", {
+        method: "POST",
+        body: JSON.stringify({ mode, count: count ? Number(count) : null }),
+      });
+      toast({ kind: "success", title: mode === "clear" ? `${r.teams} teams reset to all clues` : `${r.per_team} clues assigned to ${r.teams} teams` });
+      onDone();
+    } catch (e) {
+      toast({ kind: "error", title: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Assign clues to every team"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={run} loading={busy}><Shuffle className="h-4 w-4" /> Assign</Button>
+        </>
+      }
+    >
+      <div className="space-y-2">
+        {MODES.map((m) => (
+          <label key={m.id} className={cn("flex cursor-pointer gap-3 rounded-xl border p-3", mode === m.id ? "border-neon/40 bg-neon/5" : "border-white/10")}>
+            <input type="radio" name="mode" checked={mode === m.id} onChange={() => setMode(m.id)} className="mt-1 accent-[#39ff88]" />
+            <span>
+              <span className="block text-sm font-semibold text-slate-100">{m.title}</span>
+              <span className="block text-xs text-slate-400">{m.body}</span>
+            </span>
+          </label>
+        ))}
+        {mode !== "clear" && (
+          <Field label="Clues per team" hint="Blank = all active clues">
+            <Input type="number" min={1} value={count} onChange={(e) => setCount(e.target.value)} placeholder="All" />
+          </Field>
+        )}
+        <p className="text-xs text-slate-500">Applies to approved and pending teams. Clues a team already finished stay finished. To hand-pick clues for one team, open Manage → Clues.</p>
+      </div>
+    </Modal>
+  );
+}
+
+interface TeamCluesData {
+  clues: { id: string; order_index: number; title: string; difficulty: string; is_active: boolean; capture_mode: string }[];
+  assigned: string[];
+  progress: { clue_id: string; status: string }[];
+}
+
+function TeamClues({ teamId, toast, onSaved }: { teamId: string; toast: ReturnType<typeof useToast>; onSaved: () => void }) {
+  const { data, reload } = useAdminData<TeamCluesData>(`/api/admin/teams/${teamId}/clues`);
+  const [list, setList] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!data) return <div className="grid h-24 place-items-center"><Spinner /></div>;
+  const byId = new Map(data.clues.map((c) => [c.id, c]));
+  const status = new Map(data.progress.map((p) => [p.clue_id, p.status]));
+  const current = list ?? (data.assigned.length ? data.assigned : data.clues.filter((c) => c.is_active).map((c) => c.id));
+  const custom = list != null || data.assigned.length > 0;
+  const set = (l: string[]) => setList(l);
+  const move = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= current.length) return;
+    const n = [...current];
+    [n[i], n[j]] = [n[j], n[i]];
+    set(n);
+  };
+  async function save(ids: string[]) {
+    setBusy(true);
+    try {
+      await api(`/api/admin/teams/${teamId}/clues`, { method: "PUT", body: JSON.stringify({ clue_ids: ids }) });
+      toast({ kind: "success", title: ids.length ? `Saved ${ids.length} clues for this team` : "Team now plays all clues" });
+      setList(null);
+      reload();
+      onSaved();
+    } catch (e) {
+      toast({ kind: "error", title: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const unused = data.clues.filter((c) => !current.includes(c.id));
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-slate-500">
+        {custom ? "This team has its own clue set. It sees them as Clue 1, 2, 3… in this order." : "This team plays all active event clues. Edit the list to give it its own set."}
+      </p>
+      <ol className="space-y-1">
+        {current.map((id, i) => {
+          const c = byId.get(id);
+          if (!c) return null;
+          const st = status.get(id);
+          return (
+            <li key={id} className="flex items-center gap-2 rounded-lg border border-white/5 px-2 py-1.5">
+              <span className="w-6 text-center font-mono text-xs text-neon">{i + 1}</span>
+              <span className="flex-1 truncate">
+                {c.title} <span className="text-xs text-slate-600">(event #{c.order_index}{c.capture_mode !== "photo" ? ` · ${c.capture_mode}` : ""})</span>
+              </span>
+              {st && <Badge tone={st === "completed" ? "neon" : st === "active" ? "cyan" : "amber"}>{st}</Badge>}
+              <button onClick={() => move(i, -1)} className="p-1 text-slate-500 hover:text-white" aria-label="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>
+              <button onClick={() => move(i, 1)} className="p-1 text-slate-500 hover:text-white" aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></button>
+              <button onClick={() => set(current.filter((x) => x !== id))} className="p-1 text-slate-500 hover:text-danger" aria-label="Remove"><X className="h-3.5 w-3.5" /></button>
+            </li>
+          );
+        })}
+      </ol>
+      {unused.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {unused.map((c) => (
+            <button key={c.id} onClick={() => set([...current, c.id])} className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-slate-400 hover:border-neon/40 hover:text-neon">
+              + {c.title}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" onClick={() => save(current)} loading={busy} disabled={!current.length}>Save clue set</Button>
+        {custom && <Button size="sm" variant="ghost" onClick={() => save([])} disabled={busy}>Use all event clues</Button>}
+      </div>
+    </div>
   );
 }
