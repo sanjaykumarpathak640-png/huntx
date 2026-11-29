@@ -4,7 +4,7 @@ export function MapBackdrop() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="grid-bg absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
-      <svg className="absolute -right-40 -top-40 h-[900px] w-[900px] opacity-[0.22]" viewBox="0 0 900 900">
+      <svg className="mobile-lite absolute -right-40 -top-40 h-[900px] w-[900px] opacity-[0.22]" viewBox="0 0 900 900">
         {contours.map((i) => (
           <path
             key={i}
@@ -16,7 +16,7 @@ export function MapBackdrop() {
           />
         ))}
       </svg>
-      <svg className="absolute -bottom-52 -left-52 h-[700px] w-[700px] opacity-[0.14]" viewBox="0 0 700 700">
+      <svg className="mobile-lite absolute -bottom-52 -left-52 h-[700px] w-[700px] opacity-[0.14]" viewBox="0 0 700 700">
         {contours.slice(0, 7).map((i) => (
           <ellipse key={i} cx="350" cy="350" rx={60 + i * 42} ry={40 + i * 36} fill="none" stroke="#22d3ee" strokeWidth="0.8" transform={`rotate(${i * 7} 350 350)`} />
         ))}
@@ -30,8 +30,8 @@ export function MapBackdrop() {
         ))}
       </div>
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-neon/40 to-transparent" />
-      <div className="absolute left-1/2 top-[-30%] h-[60%] w-[70%] -translate-x-1/2 rounded-full bg-neon/[0.05] blur-3xl" />
-      <div className="absolute bottom-[-20%] right-[-10%] h-[50%] w-[50%] rounded-full bg-cyan/[0.06] blur-3xl" />
+      <div className="mobile-lite absolute left-1/2 top-[-30%] h-[60%] w-[70%] -translate-x-1/2 rounded-full bg-neon/[0.05] blur-3xl" />
+      <div className="mobile-lite absolute bottom-[-20%] right-[-10%] h-[50%] w-[50%] rounded-full bg-cyan/[0.06] blur-3xl" />
     </div>
   );
 }

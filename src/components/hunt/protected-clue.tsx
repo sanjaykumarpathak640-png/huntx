@@ -58,10 +58,13 @@ export function ProtectedClue({ team, language, protection, revealSeconds, burnO
   const left = protection.max_reveals - protection.reveals_used;
   const sessionLeft = content ? Math.max(0, Math.ceil((content.expiresAt - now) / 1000)) : 0;
 
+  // tick only while a view is open (watermark clock + countdown); idle otherwise
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 250);
+    if (!content) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(id);
-  }, []);
+  }, [content]);
 
   // view window over → forget the clue text
   useEffect(() => {

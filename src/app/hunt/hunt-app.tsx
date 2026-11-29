@@ -77,11 +77,9 @@ export function HuntApp() {
     }
   }, [router]);
 
-  // initial + polling fallback
+  // initial load
   useEffect(() => {
     load();
-    const id = setInterval(load, 15000);
-    return () => clearInterval(id);
   }, [load]);
 
   // realtime: own team rows + announcements (RLS-scoped)
@@ -112,7 +110,18 @@ export function HuntApp() {
     };
   }, [teamId, eventId, load, toast]);
 
-  const now = useServerNow(1000, state?.serverNow);
+  // Polling is only a fallback: slow when realtime is connected, and paused while the page is hidden.
+  useEffect(() => {
+    const every = rt === "live" ? 45_000 : 15_000;
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, every);
+    return () => clearInterval(id);
+  }, [rt, load]);
+
+  // The page re-renders every 5 s; the big countdowns tick every second on their own
+  // (see <Ticking>), so phones don't redraw the whole page each second.
+  const now = useServerNow(5000, state?.serverNow);
   const phase = useMemo(() => {
     if (!state) return null;
     const p = state.event.phase;
@@ -203,7 +212,7 @@ export function HuntApp() {
   }, [eventRemaining, clueRemaining, phase, activeClueId, toast]);
 
   useEffect(() => {
-    if (clueRemaining != null && clueRemaining <= 0 && clueRemaining > -2000) load();
+    if (clueRemaining != null && clueRemaining <= 0 && clueRemaining > -6000) load();
   }, [clueRemaining, load]);
 
   async function revealHint() {
@@ -323,7 +332,7 @@ export function HuntApp() {
         </div>
       )}
 
-      <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4">
+      <main className="mx-auto max-w-5xl space-y-3 px-3 pt-3 sm:space-y-4 sm:px-4 sm:pt-4">
         {showAnn && (
           <div
             className={cn(
@@ -351,50 +360,61 @@ export function HuntApp() {
           </div>
         )}
 
-        {/* identity + event timer */}
-        <section className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
-          <Card className="relative overflow-hidden">
+        {/* identity + event timer — side by side on phones so the clue is visible sooner */}
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1.1fr] lg:gap-4">
+          <Card className="relative overflow-hidden p-3 sm:p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="hud-label">Team</p>
-                <h1 className="mt-1 truncate font-display text-2xl font-bold text-white">{team.name}</h1>
-                <p className="mt-1 font-mono text-xs text-slate-500">
-                  {team.team_uid} · code <span className="text-cyan">{team.join_code}</span>
+                <h1 className="mt-1 truncate font-display text-lg font-bold text-white sm:text-2xl">{team.name}</h1>
+                <p className="mt-1 truncate font-mono text-[11px] text-slate-500 sm:text-xs">
+                  <span className="hidden sm:inline">{team.team_uid} · </span>code <span className="text-cyan">{team.join_code}</span>
                 </p>
               </div>
-              <Badge tone={statusTone[team.status]} dot>
+              <Badge tone={statusTone[team.status]} dot className="hidden sm:inline-flex">
                 {team.status}
               </Badge>
             </div>
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
+            <p className="mt-3 hidden items-center gap-1.5 text-xs text-slate-500 sm:flex">
               <Users className="h-3.5 w-3.5" /> {team.members.join(", ")}
             </p>
             {team.flagged && <p className="mt-2 text-xs text-amber">⚠️ Your team is under organiser review.</p>}
             {team.submissions_locked && <p className="mt-2 text-xs text-danger">🔒 Submissions are locked. Contact an organiser.</p>}
           </Card>
 
-          <Card className={cn("relative overflow-hidden", lowTime && "border-danger/40")}>
+          <Card className={cn("relative overflow-hidden p-3 sm:p-5", lowTime && "border-danger/40")}>
             <div className="flex items-center justify-between">
-              <p className="hud-label">{phase === "upcoming" ? "Hunt starts in" : phase === "paused" ? "Paused · time left" : phase === "ended" ? "Hunt over" : "Event time remaining"}</p>
-              <Badge tone={statusTone[phase ?? "draft"]} dot className={phase === "live" ? "animate-pulse" : ""}>
+              <p className="hud-label">
+                {phase === "upcoming" ? "Starts in" : phase === "paused" ? "Paused" : phase === "ended" ? "Hunt over" : <><span className="sm:hidden">Time left</span><span className="hidden sm:inline">Event time remaining</span></>}
+              </p>
+              <Badge tone={statusTone[phase ?? "draft"]} dot className="hidden sm:inline-flex">
                 {phase}
               </Badge>
             </div>
-            <p className={cn("mt-2 font-mono text-5xl font-bold tabular-nums tracking-tight", lowTime ? "animate-pulse text-danger" : phase === "paused" ? "text-amber" : "text-white")}>
-              {phase === "ended" ? "00:00:00" : formatDays(eventRemaining)}
+            <p className={cn("mt-1 font-mono text-[26px] font-bold tabular-nums tracking-tight sm:mt-2 sm:text-5xl", lowTime ? "text-danger" : phase === "paused" ? "text-amber" : "text-white")}>
+              {phase === "ended" ? (
+                "00:00:00"
+              ) : phase === "live" ? (
+                <Ticking render={(n) => formatDays(Math.max(0, Date.parse(state.event.end_at) - n))} />
+              ) : phase === "upcoming" ? (
+                <Ticking render={(n) => formatDays(Math.max(0, Date.parse(state.event.start_at) - n))} />
+              ) : (
+                formatDays(eventRemaining)
+              )}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 hidden text-xs text-slate-500 sm:block">
               {state.event.name} · ends {new Date(state.event.end_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} (server time)
             </p>
           </Card>
         </section>
 
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label="Rank" value={stats.rank ? `#${stats.rank}` : "—"} sub={`of ${stats.teams} teams`} icon={<Trophy className="h-4 w-4" />} accent="text-amber" />
-          <Stat label="Score" value={stats.score} sub="points" accent="text-neon" />
-          <Stat label="Clues" value={`${stats.completed}/${stats.total_clues}`} sub={`${Math.max(0, stats.total_clues - stats.completed)} remaining`} />
+        <section className="grid grid-cols-4 gap-2 sm:gap-3">
+          <Stat compact label="Rank" value={stats.rank ? `#${stats.rank}` : "—"} sub={`of ${stats.teams} teams`} icon={<Trophy className="h-4 w-4" />} accent="text-amber" />
+          <Stat compact label="Score" value={stats.score} sub="points" accent="text-neon" />
+          <Stat compact label="Clues" value={`${stats.completed}/${stats.total_clues}`} sub={`${Math.max(0, stats.total_clues - stats.completed)} remaining`} />
           <Stat
-            label="Warnings"
+            compact
+            label="Alerts"
             value={`${team.warning_count}/${config.warning_threshold}`}
             sub="tab-switch"
             icon={<Shield className="h-4 w-4" />}
@@ -498,25 +518,32 @@ export function HuntApp() {
                 </>
               )}
 
-              {clueRemaining != null && (
-                <div
-                  className={cn(
-                    "mt-5 flex items-center justify-between rounded-xl border px-4 py-3",
-                    clueRemaining <= 0 ? "border-danger/40 bg-danger/10" : clueRemaining < 5 * 60_000 ? "border-amber/40 bg-amber/10" : "border-white/10 bg-white/[0.03]",
-                  )}
-                >
-                  <span className="flex items-center gap-2 text-xs text-slate-400">
-                    <Clock className="h-4 w-4" /> Clue timer
-                  </span>
-                  <span
-                    className={cn(
-                      "font-mono text-2xl font-bold tabular-nums",
-                      clueRemaining <= 0 ? "text-danger" : clueRemaining < 60_000 ? "animate-pulse text-danger" : clueRemaining < 5 * 60_000 ? "text-amber" : "text-white",
-                    )}
-                  >
-                    {clueRemaining <= 0 ? "LATE" : formatDuration(clueRemaining)}
-                  </span>
-                </div>
+              {current.deadline_at && phase === "live" && (
+                <Ticking
+                  render={(n) => {
+                    const cr = Date.parse(current.deadline_at!) - n;
+                    return (
+                      <div
+                        className={cn(
+                          "mt-5 flex items-center justify-between rounded-xl border px-4 py-3",
+                          cr <= 0 ? "border-danger/40 bg-danger/10" : cr < 5 * 60_000 ? "border-amber/40 bg-amber/10" : "border-white/10 bg-white/[0.03]",
+                        )}
+                      >
+                        <span className="flex items-center gap-2 text-xs text-slate-400">
+                          <Clock className="h-4 w-4" /> Clue timer
+                        </span>
+                        <span
+                          className={cn(
+                            "font-mono text-2xl font-bold tabular-nums",
+                            cr <= 0 ? "text-danger" : cr < 60_000 ? "text-danger" : cr < 5 * 60_000 ? "text-amber" : "text-white",
+                          )}
+                        >
+                          {cr <= 0 ? "LATE" : formatDuration(cr)}
+                        </span>
+                      </div>
+                    );
+                  }}
+                />
               )}
 
               <div className="mt-5 border-t border-white/5 pt-4">
@@ -749,4 +776,10 @@ export function HuntApp() {
       </Modal>
     </div>
   );
+}
+
+/** Re-renders only itself every second (for countdowns). */
+function Ticking({ render }: { render: (now: number) => React.ReactNode }) {
+  const now = useServerNow(1000);
+  return <>{render(now)}</>;
 }
