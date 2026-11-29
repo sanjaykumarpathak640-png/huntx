@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type ScoreKind =
   | "photo"
+  | "video"
   | "location"
   | "hint"
   | "late"

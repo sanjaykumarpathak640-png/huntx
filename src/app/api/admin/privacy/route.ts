@@ -27,6 +27,7 @@ export const POST = route(async (req) => {
       .in("team_id", ids)
       .lt("created_at", cutoff);
     await db.from("photo_submissions").update({ lat: null, lng: null }).in("team_id", ids).lt("created_at", cutoff);
+    await db.from("team_live_locations").delete().in("team_id", ids).lt("updated_at", cutoff);
     await db
       .from("teams")
       .update({ last_lat: null, last_lng: null, last_accuracy: null, last_location_at: null })

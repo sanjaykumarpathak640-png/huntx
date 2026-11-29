@@ -14,6 +14,7 @@ import {
   Languages,
   Lightbulb,
   LogOut,
+  MapPin,
   Megaphone,
   Pause,
   Radio,
@@ -21,6 +22,7 @@ import {
   Shield,
   Trophy,
   Users,
+  Video,
   WifiOff,
   X,
 } from "lucide-react";
@@ -29,12 +31,15 @@ import { useToast } from "@/components/toast";
 import { ProgressTrack } from "@/components/hunt/progress-track";
 import { VerifyPanel } from "@/components/hunt/verify-panel";
 import { CameraCapture, type CapturePosition } from "@/components/hunt/camera-capture";
+import { ProtectedClue } from "@/components/hunt/protected-clue";
+import { useLiveLocation } from "@/hooks/use-live-location";
+import { requiredKinds } from "@/lib/media";
 import { useServerNow } from "@/hooks/use-server-clock";
 import { useAntiCheat } from "@/hooks/use-anticheat";
 import { getPosition, useOnline } from "@/hooks/use-online";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { api, cn, fmtTime, formatDays, formatDuration, timeAgo } from "@/lib/utils";
-import type { TeamState } from "@/lib/types";
+import type { MediaKind, TeamState } from "@/lib/types";
 
 const DIFF_TONE = { easy: "neon", medium: "cyan", hard: "amber", insane: "danger" } as const;
 
@@ -46,7 +51,7 @@ export function HuntApp() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rt, setRt] = useState<"connecting" | "live" | "off">("connecting");
   const [warning, setWarning] = useState<{ count: number; threshold: number; locked?: boolean } | null>(null);
-  const [camera, setCamera] = useState<{ id: string; number: number; title: string; verified: boolean } | null>(null);
+  const [camera, setCamera] = useState<{ id: string; number: number; title: string; verified: boolean; kind: MediaKind } | null>(null);
   const [position, setPosition] = useState<CapturePosition | null>(null);
   const [showAlt, setShowAlt] = useState(false);
   const [hintConfirm, setHintConfirm] = useState(false);
@@ -140,8 +145,15 @@ export function HuntApp() {
     return () => document.removeEventListener("fullscreenchange", f);
   }, []);
 
-  // optional periodic location sharing (only with consent + organiser enabled)
-  const sharing = Boolean(state?.config.periodic_updates && state?.team.location_sharing && huntActive);
+  // live location for the organisers' campus map (agreed at registration)
+  const liveStatus = useLiveLocation({
+    enabled: Boolean(state?.config.live_tracking && huntActive),
+    intervalSeconds: state?.config.live_interval_seconds ?? 15,
+    suspend,
+  });
+
+  // optional periodic location sharing (only with consent + organiser enabled, when live tracking is off)
+  const sharing = Boolean(!state?.config.live_tracking && state?.config.periodic_updates && state?.team.location_sharing && huntActive);
   const interval = state?.config.periodic_interval_seconds ?? 120;
   useEffect(() => {
     if (!sharing) return;
@@ -250,12 +262,13 @@ export function HuntApp() {
   const latestAnn = state.announcements[0];
   const showAnn = latestAnn && latestAnn.id !== dismissedAnn && Date.now() - Date.parse(latestAnn.created_at) < 60 * 60_000;
   const lowTime = phase === "live" && eventRemaining < 10 * 60_000;
-  const photoBlocked =
+  const captureBlocked = (k: MediaKind) =>
     !current ||
     !huntActive ||
     team.submissions_locked ||
     (config.require_gps_before_photo && !current.location_verified) ||
-    (current.submission && ["pending", "approved", "flagged"].includes(current.submission.status));
+    Boolean(current.media[k] && ["pending", "approved", "flagged"].includes(current.media[k]!.status));
+  const kinds = current ? requiredKinds(current.clue) : [];
 
   return (
     <div className="min-h-dvh pb-16">
@@ -290,6 +303,24 @@ export function HuntApp() {
 
       {!online && (
         <div className="bg-danger/15 px-4 py-2 text-center text-xs text-danger">You are offline. Timers keep running — reconnect to verify or submit.</div>
+      )}
+
+      {config.live_tracking && huntActive && (
+        <div
+          className={cn(
+            "flex items-center justify-center gap-1.5 px-4 py-1.5 text-center text-[11px]",
+            liveStatus === "on" ? "bg-neon/10 text-neon" : liveStatus === "denied" || liveStatus === "unavailable" ? "bg-danger/15 text-danger" : "bg-amber/10 text-amber",
+          )}
+        >
+          <MapPin className="h-3 w-3" />
+          {liveStatus === "on"
+            ? "Live location is shared with the organisers while the hunt is live."
+            : liveStatus === "denied"
+              ? "Location is blocked — allow location for this site. The organisers have been alerted."
+              : liveStatus === "unavailable"
+                ? "Can't read your location — turn on GPS."
+                : "Starting live location…"}
+        </div>
       )}
 
       <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4">
@@ -382,6 +413,17 @@ export function HuntApp() {
               View results
             </Link>
           </Card>
+        ) : team.status === "pending" ? (
+          <Card className="border-amber/40 text-center">
+            <Hourglass className="mx-auto h-10 w-10 text-amber" />
+            <h2 className="mt-3 font-display text-xl font-bold text-white">Waiting for organiser approval</h2>
+            <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+              Your team is registered. The organisers have been notified — the hunt opens for your team as soon as they approve it. This page updates by itself.
+            </p>
+            <p className="mt-3 text-xs text-slate-500">
+              Share your team code <span className="font-mono text-cyan">{team.join_code}</span> with your teammates meanwhile.
+            </p>
+          </Card>
         ) : team.status === "disqualified" ? (
           <Card className="border-danger/40 text-center">
             <AlertTriangle className="mx-auto h-10 w-10 text-danger" />
@@ -427,6 +469,18 @@ export function HuntApp() {
                 <Badge tone="slate">{current.clue.points} pts</Badge>
               </div>
               <h2 className="mt-3 font-display text-2xl font-bold text-white">{current.clue.title}</h2>
+              {current.clue.protected && current.protection ? (
+                <ProtectedClue
+                  team={{ name: team.name, team_uid: team.team_uid }}
+                  language={current.clue.language}
+                  protection={current.protection}
+                  revealSeconds={config.protection.reveal_seconds}
+                  burnOnLeave={config.protection.burn_on_leave}
+                  disabled={!huntActive || !online}
+                  onChanged={load}
+                />
+              ) : (
+                <>
               <blockquote className="mt-4 border-l-2 border-neon/60 pl-4 text-lg leading-relaxed text-slate-200">
                 {showAlt && current.clue.body_alt ? current.clue.body_alt : current.clue.body}
               </blockquote>
@@ -440,6 +494,8 @@ export function HuntApp() {
                 <button onClick={() => setShowAlt((s) => !s)} className="mt-3 inline-flex items-center gap-1.5 text-xs text-cyan hover:underline">
                   <Languages className="h-3.5 w-3.5" /> {showAlt ? "Show original" : current.clue.language === "hi" ? "Show English" : "हिंदी में देखें"}
                 </button>
+              )}
+                </>
               )}
 
               {clueRemaining != null && (
@@ -495,31 +551,45 @@ export function HuntApp() {
                 />
               </Card>
 
-              {current.clue.photo_required && (
-                <Card>
-                  <CardHeader title="2 · Capture photo" subtitle={config.require_gps_before_photo ? "Unlocks after GPS verification." : "Shoot it live with the HuntX camera."} icon={<Camera className="h-4 w-4" />} />
-                  {current.submission && (
-                    <div className="mb-3 flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm">
-                      <span className="text-slate-400">Last submission · {timeAgo(current.submission.created_at, now)}</span>
-                      <Badge tone={statusTone[current.submission.status]}>{current.submission.status.replace("_", " ")}</Badge>
-                    </div>
-                  )}
-                  {current.submission?.comment && <p className="mb-3 text-xs text-slate-400">Organiser: “{current.submission.comment}”</p>}
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    className="w-full"
-                    disabled={Boolean(photoBlocked) || !online}
-                    onClick={() =>
-                      setCamera({ id: current.clue.id, number: current.clue.number, title: current.clue.title, verified: current.location_verified })
-                    }
-                  >
-                    <Camera className="h-5 w-5" />
-                    {current.submission?.status === "retake_requested" || current.submission?.status === "rejected" ? "Retake photo" : "Open camera"}
-                  </Button>
-                  {config.require_gps_before_photo && !current.location_verified && <p className="mt-2 text-center text-xs text-slate-500">Verify your location first.</p>}
-                </Card>
-              )}
+              {kinds.map((k, i) => {
+                const sub = current.media[k];
+                const isVid = k === "video";
+                return (
+                  <Card key={k}>
+                    <CardHeader
+                      title={`${i + 2} · ${isVid ? "Record video" : "Capture photo"}`}
+                      subtitle={
+                        config.require_gps_before_photo
+                          ? "Unlocks after GPS verification."
+                          : isVid
+                            ? `Record live with the HuntX camera (max ${config.max_video_seconds}s).`
+                            : "Shoot it live with the HuntX camera."
+                      }
+                      icon={isVid ? <Video className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
+                    />
+                    {sub && (
+                      <div className="mb-3 flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm">
+                        <span className="text-slate-400">Last {k} · {timeAgo(sub.created_at, now)}</span>
+                        <Badge tone={statusTone[sub.status]}>{sub.status.replace("_", " ")}</Badge>
+                      </div>
+                    )}
+                    {sub?.comment && <p className="mb-3 text-xs text-slate-400">Organiser: “{sub.comment}”</p>}
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      className="w-full"
+                      disabled={captureBlocked(k) || !online}
+                      onClick={() =>
+                        setCamera({ id: current.clue.id, number: current.clue.number, title: current.clue.title, verified: current.location_verified, kind: k })
+                      }
+                    >
+                      {isVid ? <Video className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
+                      {sub?.status === "retake_requested" || sub?.status === "rejected" ? (isVid ? "Record again" : "Retake photo") : isVid ? "Record video" : "Open camera"}
+                    </Button>
+                    {config.require_gps_before_photo && !current.location_verified && <p className="mt-2 text-center text-xs text-slate-500">Verify your location first.</p>}
+                  </Card>
+                );
+              })}
 
               {current.awaiting === "approval" && (
                 <Card className="border-violet-400/30 text-sm text-violet-200">⏳ Waiting for organiser approval to unlock the next clue.</Card>
@@ -545,12 +615,17 @@ export function HuntApp() {
                 <div key={r.clue_id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 p-3">
                   <div className="min-w-0">
                     <p className="text-sm text-slate-200">
-                      Clue {r.number} · {r.title}
+                      Clue {r.number} · {r.title} <span className="text-xs text-slate-500">({r.media_kind})</span>
                     </p>
                     {r.comment && <p className="truncate text-xs text-slate-500">“{r.comment}”</p>}
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => setCamera({ id: r.clue_id, number: r.number, title: r.title, verified: true })} disabled={team.submissions_locked}>
-                    <Camera className="h-4 w-4" /> Retake
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCamera({ id: r.clue_id, number: r.number, title: r.title, verified: true, kind: r.media_kind })}
+                    disabled={team.submissions_locked}
+                  >
+                    {r.media_kind === "video" ? <Video className="h-4 w-4" /> : <Camera className="h-4 w-4" />} Retake
                   </Button>
                 </div>
               ))}
@@ -568,7 +643,7 @@ export function HuntApp() {
                 {state.history.map((h, i) => (
                   <li key={i} className="flex items-center justify-between py-2.5 text-sm">
                     <span className="text-slate-300">
-                      Clue {h.clue_number} · <span className="text-slate-500">{h.title}</span>
+                      {h.media_kind === "video" ? "🎥" : "📸"} Clue {h.clue_number} · <span className="text-slate-500">{h.title}</span>
                       {h.is_late && <span className="ml-1 text-xs text-amber">(late)</span>}
                     </span>
                     <span className="flex items-center gap-2">
@@ -591,10 +666,14 @@ export function HuntApp() {
               ))}
             </ul>
             <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs text-slate-500">
-              We record when you leave this page (tab switch / focus loss{config.fullscreen_mode ? " / fullscreen exit" : ""}). Location is read only when you tap Verify
-              {config.periodic_updates ? " or if your team enables sharing below" : ""}. The camera runs only on the capture screen.
+              The organisers are alerted when you leave this page (tab switch / focus loss{config.fullscreen_mode ? " / fullscreen exit" : ""}).{" "}
+              {config.live_tracking
+                ? "Your live location is shared with the organisers while the hunt is live."
+                : `Location is read only when you tap Verify${config.periodic_updates ? " or if your team enables sharing below" : ""}.`}{" "}
+              The camera and microphone run only on the capture screen.
+              {config.protection.enabled && " Clues open only while you press and hold, for a limited number of views."}
             </div>
-            {config.periodic_updates && (
+            {config.periodic_updates && !config.live_tracking && (
               <div className="mt-4">
                 <Switch
                   checked={team.location_sharing}
@@ -618,6 +697,9 @@ export function HuntApp() {
           position={position}
           allowGallery={config.allow_gallery_upload}
           maxSizeMb={config.max_size_mb}
+          kind={camera.kind}
+          maxVideoSeconds={config.max_video_seconds}
+          maxVideoMb={config.max_video_mb}
           suspendAntiCheat={suspend}
           onSubmitted={load}
         />

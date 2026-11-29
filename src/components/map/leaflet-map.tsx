@@ -2,7 +2,7 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect } from "react";
-import { Circle, CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { Circle, CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { IIT_PATNA } from "@/lib/geo";
 
 export interface MapMarker {
@@ -45,9 +45,9 @@ function pinIcon(label: string, color = "#39ff88", pulse = false) {
   });
 }
 
-function FitBounds({ points }: { points: [number, number][] }) {
+function FitBounds({ points, fitKey }: { points: [number, number][]; fitKey?: string }) {
   const map = useMap();
-  const key = points.map((p) => p.join(",")).join("|");
+  const key = fitKey ?? points.map((p) => p.join(",")).join("|");
   useEffect(() => {
     if (points.length === 1) map.setView(points[0], Math.max(map.getZoom(), 17));
     else if (points.length > 1) map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 18 });
@@ -69,6 +69,8 @@ export default function LeafletMap({
   zoom = 16,
   height = 360,
   fit = true,
+  fitKey,
+  trail = [],
   onClick,
   className,
 }: {
@@ -79,6 +81,10 @@ export default function LeafletMap({
   zoom?: number;
   height?: number | string;
   fit?: boolean;
+  /** re-fit the view only when this changes (default: whenever any point moves) */
+  fitKey?: string;
+  /** a path drawn as a line, e.g. a team's recent movement */
+  trail?: [number, number][];
   onClick?: (lat: number, lng: number) => void;
   className?: string;
 }) {
@@ -116,7 +122,8 @@ export default function LeafletMap({
             {m.popup && <Popup>{m.popup}</Popup>}
           </Marker>
         ))}
-        {fit && <FitBounds points={pts} />}
+        {trail.length > 1 && <Polyline positions={trail} pathOptions={{ color: "#39ff88", weight: 3, opacity: 0.7, dashArray: "4 6" }} />}
+        {fit && <FitBounds points={pts} fitKey={fitKey} />}
         <ClickHandler onClick={onClick} />
       </MapContainer>
     </div>

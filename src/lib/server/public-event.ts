@@ -31,7 +31,7 @@ export async function getPublicEvent(): Promise<PublicEvent> {
     if (!current) return { configured: true, serverNow, event: null };
     const { event, settings } = current;
     const [{ count: teams }, { count: clues }] = await Promise.all([
-      db.from("teams").select("id", { count: "exact", head: true }).eq("event_id", event.id).neq("status", "disabled"),
+      db.from("teams").select("id", { count: "exact", head: true }).eq("event_id", event.id).not("status", "in", "(disabled,pending)"),
       db.from("clues").select("id", { count: "exact", head: true }).eq("event_id", event.id).eq("is_active", true),
     ]);
     const phase = eventPhase(event, serverNow);

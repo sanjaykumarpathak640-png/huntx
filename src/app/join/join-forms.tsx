@@ -125,18 +125,18 @@ function RegisterForm() {
   const [members, setMembers] = useState<string[]>([""]);
   const [consent, setConsent] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [done, setDone] = useState<{ name: string; join_code: string } | null>(null);
+  const [done, setDone] = useState<{ name: string; join_code: string; pending: boolean } | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!consent) return toast({ kind: "warning", title: "Please accept the notice" });
     setLoading(true);
     try {
-      const r = await api<{ team: { name: string; join_code: string } }>("/api/auth/register", {
+      const r = await api<{ pending: boolean; team: { name: string; join_code: string } }>("/api/auth/register", {
         method: "POST",
         body: JSON.stringify({ teamName, leaderName, members: members.filter((m) => m.trim()), consent: true }),
       });
-      setDone(r.team);
+      setDone({ ...r.team, pending: r.pending });
     } catch (err) {
       const d = (err as Error & { data?: { issues?: string[] } }).data;
       toast({ kind: "error", title: (err as Error).message, body: d?.issues?.join(" · ") });
@@ -151,7 +151,12 @@ function RegisterForm() {
         <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-neon/15 text-neon">
           <Check className="h-6 w-6" />
         </div>
-        <p className="mt-3 font-display text-lg font-semibold text-white">Team {done.name} is ready!</p>
+        <p className="mt-3 font-display text-lg font-semibold text-white">{done.pending ? `Team ${done.name} registered!` : `Team ${done.name} is ready!`}</p>
+        {done.pending && (
+          <p className="mt-2 rounded-xl border border-amber/30 bg-amber/10 p-3 text-xs text-amber">
+            ⏳ Your registration has been sent to the organisers. You can enter the hunt page now — the game opens for your team as soon as an organiser approves it.
+          </p>
+        )}
         <p className="mt-4 hud-label">Your team code</p>
         <p className="mt-1 font-mono text-4xl font-bold tracking-[0.3em] text-neon">{done.join_code}</p>
         <p className="mt-2 text-xs text-slate-400">Share this code with your teammates. They just type it on the Join page.</p>
@@ -210,7 +215,7 @@ function RegisterForm() {
       <label className="flex cursor-pointer gap-3 rounded-xl border border-white/10 bg-ink-900/60 p-3 text-xs text-slate-400">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 accent-[#39ff88]" />
         <span>
-          OK to use <MapPin className="inline h-3 w-3 text-cyan" /> location when we tap Verify, <Camera className="inline h-3 w-3 text-cyan" /> the camera on the capture screen, and to log when we leave the hunt page.
+          OK to share our <MapPin className="inline h-3 w-3 text-cyan" /> live location with the organisers while the hunt is live, to use <Camera className="inline h-3 w-3 text-cyan" /> the camera and microphone on the capture screen, and to alert the organisers when we leave the hunt page.
         </span>
       </label>
       <Button type="submit" variant="primary" size="lg" className="w-full" loading={loading}>

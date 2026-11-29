@@ -30,6 +30,27 @@ export async function getEventClues(db: SupabaseClient, eventId: string): Promis
   return (data ?? []) as ClueRow[];
 }
 
+/**
+ * The clue list a team plays. If organisers assigned a clue set to the team
+ * (team_clues), only those clues are used, in the assigned order, and each is
+ * numbered by its position in that set (Clue 1, 2, 3… for every team).
+ * Otherwise the team plays every active event clue in event order.
+ */
+export async function getTeamClues(db: SupabaseClient, eventId: string, teamId: string): Promise<ClueRow[]> {
+  const [clues, { data: assigned }] = await Promise.all([
+    getEventClues(db, eventId),
+    db.from("team_clues").select("clue_id,position").eq("team_id", teamId).order("position", { ascending: true }),
+  ]);
+  if (!assigned?.length) return clues;
+  const byId = new Map(clues.map((c) => [c.id, c]));
+  const out: ClueRow[] = [];
+  for (const a of assigned) {
+    const c = byId.get(a.clue_id);
+    if (c) out.push({ ...c, order_index: out.length + 1 });
+  }
+  return out;
+}
+
 export async function getProgress(db: SupabaseClient, teamId: string): Promise<ProgressRow[]> {
   const { data } = await db.from("team_progress").select("*").eq("team_id", teamId);
   return (data ?? []) as ProgressRow[];
@@ -59,7 +80,7 @@ export async function syncTeamProgress(
 ): Promise<SyncResult> {
   const now = Date.now();
   const phase = eventPhase(event, now);
-  const [clues, progress] = await Promise.all([getEventClues(db, event.id), getProgress(db, team.id)]);
+  const [clues, progress] = await Promise.all([getTeamClues(db, event.id, team.id), getProgress(db, team.id)]);
   let active = progress.find((p) => p.status === "active") ?? null;
 
   // Expired clue with no late submissions allowed → skip it automatically.

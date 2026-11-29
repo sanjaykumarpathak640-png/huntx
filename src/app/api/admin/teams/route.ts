@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = route(async () => {
   const { db, event, settings } = await requireAdminEvent();
-  const [{ data: teams }, { data: members }, { data: active }, board] = await Promise.all([
+  const [{ data: teams }, { data: members }, { data: active }, board, { data: live }] = await Promise.all([
     db.from("teams").select("*").eq("event_id", event.id).order("created_at"),
     db.from("team_members").select("team_id,name,email,is_leader,teams!inner(event_id)").eq("teams.event_id", event.id),
     db
@@ -17,15 +17,19 @@ export const GET = route(async () => {
       .eq("teams.event_id", event.id)
       .eq("status", "active"),
     computeLeaderboard(db, event, settings),
+    db.from("team_live_locations").select("team_id,updated_at").eq("event_id", event.id),
   ]);
+  const liveAt = new Map((live ?? []).map((l) => [l.team_id, l.updated_at as string]));
   const byTeam = new Map(board.map((r) => [r.team_id, r]));
   const rows = (teams ?? []).map((t) => {
     const lb = byTeam.get(t.id);
     const cur = (active ?? []).find((a) => a.team_id === t.id) as
       | { location_verified_at: string | null; clues: { order_index: number; title: string } | null }
       | undefined;
+    const la = liveAt.get(t.id);
     return {
       ...t,
+      last_location_at: la && (!t.last_location_at || Date.parse(la) > Date.parse(t.last_location_at)) ? la : t.last_location_at,
       members: (members ?? []).filter((m) => m.team_id === t.id).map(({ teams: _t, team_id: _i, ...m }) => m),
       score: lb?.score ?? 0,
       rank: lb?.rank ?? null,

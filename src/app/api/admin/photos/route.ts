@@ -13,6 +13,7 @@ export const GET = route(async (req) => {
     .from("photo_submissions")
     .select("id,storage_path,status,created_at,teams!inner(name,team_uid,event_id),clues(order_index)")
     .eq("teams.event_id", event.id)
+    .eq("media_kind", "photo") // videos are too large to zip on a serverless function; open them from Submissions
     .order("created_at")
     .limit(400);
   if (status !== "all") q = q.eq("status", status);

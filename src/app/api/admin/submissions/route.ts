@@ -11,7 +11,7 @@ export const GET = route(async (req) => {
   const teamId = url.searchParams.get("team");
   let q = db
     .from("photo_submissions")
-    .select("*,teams!inner(id,name,team_uid,event_id),clues(order_index,title,photo_required,points,radius_m)")
+    .select("*,teams!inner(id,name,team_uid,event_id),clues(order_index,title,photo_required,capture_mode,points,radius_m)")
     .eq("teams.event_id", event.id)
     .order("created_at", { ascending: false })
     .limit(200);

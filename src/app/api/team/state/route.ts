@@ -4,7 +4,8 @@ import { syncTeamProgress } from "@/lib/server/progress";
 import { computeLeaderboard } from "@/lib/server/leaderboard";
 import { eventPhase, remainingMs } from "@/lib/event-time";
 import { fuzzedZone } from "@/lib/geo";
-import type { SubmissionRow, TeamState } from "@/lib/types";
+import { LIVE_STATUSES, requiredKinds } from "@/lib/media";
+import type { MediaKind, SubmissionRow, TeamState } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,8 @@ export const dynamic = "force-dynamic";
  *  - the currently unlocked clue (no coordinates, no future clues),
  *  - the hint text only if the team already paid for it,
  *  - an approximate zone (never the exact target) if the organiser enabled reveal_zone.
+ *  - with clue protection on, NOT even the clue text/image: those come only
+ *    from /api/team/reveal, which counts every view.
  */
 export const GET = route(async () => {
   const ctx = await requireTeam({ allowDisabled: true });
@@ -44,38 +47,50 @@ export const GET = route(async () => {
     const clue = sync.clues.find((c) => c.id === sync.active!.clue_id);
     if (clue) {
       const p = sync.active;
+      const latestOf = (k: MediaKind) => subs.find((s) => s.clue_id === clue.id && (s.media_kind ?? "photo") === k) ?? null;
+      const media = { photo: latestOf("photo"), video: latestOf("video") };
       const latest = subs.find((s) => s.clue_id === clue.id) ?? null;
       const verified = Boolean(p.location_verified_at);
       const maxAttempts = clue.max_gps_attempts ?? settings.gps.max_attempts_per_clue;
+      const kinds = requiredKinds(clue);
+      const isLive = (x: SubmissionRow | null) => Boolean(x && (LIVE_STATUSES as readonly string[]).includes(x.status));
       let awaiting: NonNullable<TeamState["current"]>["awaiting"] = null;
-      const live = latest && ["pending", "approved", "flagged"].includes(latest.status);
-      if (!verified && (settings.gps.require_before_photo || !clue.photo_required)) awaiting = "verification";
-      else if (clue.photo_required && !live) awaiting = "photo";
+      if (!verified && (settings.gps.require_before_photo || kinds.length === 0)) awaiting = "verification";
+      else if (kinds.some((k) => !isLive(media[k]))) awaiting = "photo";
       else if (clue.unlock_rule === "on_approval") awaiting = "approval";
       else if (clue.unlock_rule === "manual") awaiting = "organiser";
+      const prot = settings.protection;
+      const protectedView = prot.enabled;
       let imageUrl: string | null = null;
-      if (clue.image_path) {
+      if (clue.image_path && !protectedView) {
         const { data: signed } = await db.storage.from("clue-media").createSignedUrl(clue.image_path, 15 * 60);
         imageUrl = signed?.signedUrl ?? null;
       }
+      const brief = (x: SubmissionRow | null) => (x ? { id: x.id, status: x.status, comment: x.admin_comment, created_at: x.created_at } : null);
       current = {
         clue: {
           id: clue.id,
           number: clue.order_index,
           title: clue.title,
-          body: clue.body,
-          body_alt: clue.body_alt,
+          body: protectedView ? "" : clue.body,
+          body_alt: protectedView ? null : clue.body_alt,
           language: clue.language,
           difficulty: clue.difficulty,
           points: clue.points,
           photo_required: clue.photo_required,
+          capture_mode: clue.capture_mode ?? "photo",
           unlock_rule: clue.unlock_rule,
           has_hint: Boolean(clue.hint),
           hint: p.hint_used ? clue.hint : null,
           hint_penalty: clue.hint_penalty,
           radius_m: clue.radius_m,
           image_url: imageUrl,
+          protected: protectedView,
         },
+        protection: protectedView
+          ? { reveals_used: p.reveal_count ?? 0, max_reveals: prot.max_reveals, burned: Boolean(p.burned_at), burned_reason: p.burned_reason ?? null }
+          : null,
+        media: { photo: brief(media.photo), video: brief(media.video) },
         unlocked_at: p.unlocked_at,
         deadline_at: p.deadline_at,
         location_verified: verified,
@@ -86,9 +101,7 @@ export const GET = route(async () => {
           : clue.reveal_zone
             ? { ...fuzzedZone(clue.id, clue.target_lat, clue.target_lng, clue.radius_m), exact: false }
             : null,
-        submission: latest
-          ? { id: latest.id, status: latest.status, comment: latest.admin_comment, created_at: latest.created_at }
-          : null,
+        submission: brief(latest),
         awaiting,
       };
     }
@@ -97,7 +110,10 @@ export const GET = route(async () => {
   // Retakes requested on already-completed clues
   const clueById = new Map(sync.clues.map((c) => [c.id, c]));
   const latestPerClue = new Map<string, SubmissionRow>();
-  for (const s of subs) if (!latestPerClue.has(s.clue_id)) latestPerClue.set(s.clue_id, s);
+  for (const s of subs) {
+    const key = `${s.clue_id}:${s.media_kind ?? "photo"}`;
+    if (!latestPerClue.has(key)) latestPerClue.set(key, s);
+  }
   const retakes = [...latestPerClue.values()]
     .filter((s) => s.status === "retake_requested" && s.clue_id !== current?.clue.id && clueById.has(s.clue_id))
     .map((s) => ({
@@ -105,6 +121,7 @@ export const GET = route(async () => {
       number: clueById.get(s.clue_id)!.order_index,
       title: clueById.get(s.clue_id)!.title,
       comment: s.admin_comment,
+      media_kind: (s.media_kind ?? "photo") as MediaKind,
     }));
 
   const state: TeamState = {
@@ -144,6 +161,16 @@ export const GET = route(async () => {
       periodic_interval_seconds: settings.gps.periodic_interval_seconds,
       max_accuracy_m: settings.gps.max_accuracy_m,
       max_size_mb: settings.photo.max_size_mb,
+      max_video_seconds: settings.photo.max_video_seconds,
+      max_video_mb: settings.photo.max_video_mb,
+      live_tracking: settings.gps.live_tracking,
+      live_interval_seconds: settings.gps.live_interval_seconds,
+      protection: {
+        enabled: settings.protection.enabled,
+        reveal_seconds: settings.protection.reveal_seconds,
+        max_reveals: settings.protection.max_reveals,
+        burn_on_leave: settings.protection.burn_on_leave,
+      },
     },
     stats: {
       rank: me?.rank ?? null,
@@ -161,6 +188,7 @@ export const GET = route(async () => {
       status: s.status,
       created_at: s.created_at,
       is_late: s.is_late,
+      media_kind: (s.media_kind ?? "photo") as MediaKind,
     })),
     announcements: annRes.data ?? [],
     finished: sync.finished,

@@ -1,6 +1,8 @@
 export type EventStatus = "draft" | "scheduled" | "live" | "paused" | "ended";
 export type Phase = "draft" | "upcoming" | "live" | "paused" | "ended";
-export type TeamStatus = "active" | "disabled" | "disqualified" | "finished";
+export type TeamStatus = "pending" | "active" | "disabled" | "disqualified" | "finished";
+export type CaptureMode = "photo" | "video" | "both";
+export type MediaKind = "photo" | "video";
 export type SubmissionStatus = "pending" | "approved" | "rejected" | "flagged" | "retake_requested";
 export type AdminRole = "super_admin" | "organiser" | "reviewer";
 export type Severity = "info" | "success" | "warning" | "critical";
@@ -67,6 +69,7 @@ export interface ClueRow {
   reveal_zone: boolean;
   max_gps_attempts: number | null;
   image_path?: string | null;
+  capture_mode: CaptureMode;
 }
 
 export interface ProgressRow {
@@ -81,6 +84,9 @@ export interface ProgressRow {
   hint_used: boolean;
   submitted_at: string | null;
   completed_at: string | null;
+  reveal_count: number;
+  burned_at: string | null;
+  burned_reason: string | null;
 }
 
 export interface SubmissionRow {
@@ -88,6 +94,9 @@ export interface SubmissionRow {
   team_id: string;
   clue_id: string;
   storage_path: string;
+  media_kind: MediaKind;
+  duration_s: number | null;
+  mime: string;
   status: SubmissionStatus;
   source: "camera" | "gallery";
   captured_at: string | null;
@@ -140,6 +149,11 @@ export interface TeamState {
     periodic_interval_seconds: number;
     max_accuracy_m: number;
     max_size_mb: number;
+    max_video_seconds: number;
+    max_video_mb: number;
+    live_tracking: boolean;
+    live_interval_seconds: number;
+    protection: { enabled: boolean; reveal_seconds: number; max_reveals: number; burn_on_leave: boolean };
   };
   stats: { rank: number | null; score: number; total_clues: number; completed: number; teams: number };
   track: { number: number; status: "completed" | "skipped" | "active" | "locked" }[];
@@ -160,7 +174,12 @@ export interface TeamState {
       hint_penalty: number;
       radius_m: number;
       image_url: string | null;
+      capture_mode: CaptureMode;
+      /** true when the clue text/image is hidden behind the protected viewer */
+      protected: boolean;
     };
+    protection: { reveals_used: number; max_reveals: number; burned: boolean; burned_reason: string | null } | null;
+    media: Record<MediaKind, { id: string; status: SubmissionStatus; comment: string | null; created_at: string } | null>;
     unlocked_at: string;
     deadline_at: string | null;
     location_verified: boolean;
@@ -170,8 +189,8 @@ export interface TeamState {
     submission: { id: string; status: SubmissionStatus; comment: string | null; created_at: string } | null;
     awaiting: "verification" | "photo" | "approval" | "organiser" | null;
   };
-  retakes: { clue_id: string; number: number; title: string; comment: string | null }[];
-  history: { clue_number: number; title: string; status: SubmissionStatus; created_at: string; is_late: boolean }[];
+  retakes: { clue_id: string; number: number; title: string; comment: string | null; media_kind: MediaKind }[];
+  history: { clue_number: number; title: string; status: SubmissionStatus; created_at: string; is_late: boolean; media_kind: MediaKind }[];
   announcements: { id: string; message: string; severity: string; created_at: string }[];
   finished: boolean;
 }

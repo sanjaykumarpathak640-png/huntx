@@ -50,6 +50,22 @@ export const POST = route(async (req) => {
     if (recent?.length) countable = false;
   }
 
+  // Coming back: tell organisers how long the team was away from the hunt page.
+  let awayMs: number | null = null;
+  if (live && !ignored && (body.type === "tab_visible" || body.type === "window_focus")) {
+    const { data: lastEv } = await db
+      .from("anti_cheat_events")
+      .select("type,counted,created_at")
+      .eq("team_id", team.id)
+      .in("type", ["tab_hidden", "window_blur", "tab_visible", "window_focus"])
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (lastEv && lastEv.counted && (lastEv.type === "tab_hidden" || lastEv.type === "window_blur")) {
+      awayMs = Date.now() - Date.parse(lastEv.created_at);
+    }
+  }
+
   await db.from("anti_cheat_events").insert({
     event_id: event.id,
     team_id: team.id,
@@ -81,6 +97,17 @@ export const POST = route(async (req) => {
     }
   }
 
+  if (awayMs != null && awayMs > 3000) {
+    const secs = Math.round(awayMs / 1000);
+    await notify(db, {
+      event_id: event.id,
+      team,
+      type: "returned",
+      severity: secs > 60 ? "warning" : "info",
+      message: `↩️ Team ${team.name} – Back on the hunt page after ${secs >= 60 ? `${Math.floor(secs / 60)} min ${secs % 60} s` : `${secs} s`} away.`,
+    });
+  }
+
   if (!countable) return json({ counted: false, warning_count: team.warning_count, threshold: ac.warning_threshold });
 
   const { data: newCount } = await db.rpc("increment_team_warning", { p_team: team.id });
@@ -101,7 +128,11 @@ export const POST = route(async (req) => {
   if (Object.keys(updates).length) await db.from("teams").update(updates).eq("id", team.id);
 
   const label =
-    body.type === "fullscreen_exit" ? "Exited fullscreen hunt mode." : "Switched away from the hunt page.";
+    body.type === "fullscreen_exit"
+      ? "Exited fullscreen hunt mode."
+      : body.type === "tab_hidden"
+        ? "Left the HuntX site (switched tab/app or locked the phone)."
+        : "Switched away from the hunt page.";
   const severity = count >= ac.warning_threshold ? "critical" : "warning";
   await notify(db, {
     event_id: event.id,

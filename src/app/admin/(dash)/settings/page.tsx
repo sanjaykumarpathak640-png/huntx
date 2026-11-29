@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { CalendarClock, Camera, Database, KeyRound, Plus, Save, Shield, ShieldCheck, Target, Trash2, UserCog } from "lucide-react";
+import { CalendarClock, Camera, Database, EyeOff, KeyRound, Plus, Save, Shield, ShieldCheck, Target, Trash2, UserCog } from "lucide-react";
 import { Badge, Button, Card, CardHeader, Field, Input, Modal, Select, Spinner, Switch, Textarea } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { useAdmin, useAdminData } from "@/components/admin/admin-context";
@@ -90,7 +90,7 @@ export default function SettingsPage() {
   }
 
   const up = <K extends keyof EventSettings>(k: K, v: EventSettings[K]) => setS((x) => (x ? { ...x, [k]: v } : x));
-  const sub = <K extends "scoring" | "gps" | "anticheat" | "photo">(k: K, patch: Partial<EventSettings[K]>) =>
+  const sub = <K extends "scoring" | "gps" | "anticheat" | "photo" | "protection">(k: K, patch: Partial<EventSettings[K]>) =>
     setS((x) => (x ? { ...x, [k]: { ...x[k], ...patch } } : x));
   const num = (v: string) => (v === "" ? 0 : Number(v));
 
@@ -152,6 +152,12 @@ export default function SettingsPage() {
               </div>
               <div className="mt-4 space-y-3 border-t border-white/5 pt-4">
                 <Switch checked={s.registration_open} onChange={(v) => up("registration_open", v)} label="Open team self-registration" description="Off = only admin-created team accounts." />
+                <Switch
+                  checked={s.require_approval}
+                  onChange={(v) => up("require_approval", v)}
+                  label="Approve new teams before they can play"
+                  description="Self-registered teams wait in Teams → Pending until an organiser approves them."
+                />
                 <Switch checked={s.public_leaderboard} onChange={(v) => up("public_leaderboard", v)} label="Public leaderboard" />
                 <Switch checked={s.sound_alerts} onChange={(v) => up("sound_alerts", v)} label="Sound alerts on admin dashboard" />
               </div>
@@ -170,8 +176,22 @@ export default function SettingsPage() {
               <div className="mt-4 space-y-3 border-t border-white/5 pt-4">
                 <Switch checked={s.gps.require_before_photo} onChange={(v) => sub("gps", { require_before_photo: v })} label="Require GPS verification before photo" />
                 <Switch checked={s.gps.share_last_location} onChange={(v) => sub("gps", { share_last_location: v })} label="Show last verified location on live map" description="Turn off for privacy mode." />
-                <Switch checked={s.gps.periodic_updates} onChange={(v) => sub("gps", { periodic_updates: v })} label="Allow opt-in periodic location updates" description="Teams must switch it on themselves." />
-                {s.gps.periodic_updates && (
+                <Switch
+                  checked={s.gps.live_tracking}
+                  onChange={(v) => sub("gps", { live_tracking: v })}
+                  label="Live location tracking"
+                  description="Every approved team shares its position while the hunt is live (they agree at registration). Shown live on the campus map."
+                />
+                {s.gps.live_tracking && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Send every (s)"><Input type="number" min={5} value={s.gps.live_interval_seconds} onChange={(e) => sub("gps", { live_interval_seconds: num(e.target.value) })} /></Field>
+                    <Field label="Campus radius (m)" hint="Alert when a team goes further from campus centre"><Input type="number" min={100} value={s.gps.campus_radius_m} onChange={(e) => sub("gps", { campus_radius_m: num(e.target.value) })} /></Field>
+                  </div>
+                )}
+                {!s.gps.live_tracking && (
+                  <Switch checked={s.gps.periodic_updates} onChange={(v) => sub("gps", { periodic_updates: v })} label="Allow opt-in periodic location updates" description="Teams must switch it on themselves." />
+                )}
+                {!s.gps.live_tracking && s.gps.periodic_updates && (
                   <Field label="Update interval (s)"><Input type="number" min={30} value={s.gps.periodic_interval_seconds} onChange={(e) => sub("gps", { periodic_interval_seconds: num(e.target.value) })} /></Field>
                 )}
               </div>
@@ -210,11 +230,46 @@ export default function SettingsPage() {
             </Card>
 
             <Card>
-              <CardHeader title="Photo submissions" icon={<Camera className="h-4 w-4" />} />
+              <CardHeader
+                title="Clue protection"
+                subtitle="Makes copying a clue slow and traceable. A web page cannot detect a second phone's camera."
+                icon={<EyeOff className="h-4 w-4" />}
+              />
+              <div className="space-y-3">
+                <Switch
+                  checked={s.protection.enabled}
+                  onChange={(v) => sub("protection", { enabled: v })}
+                  label="Press & hold to view clues"
+                  description="Clue text/image appears only while the team holds a button, under a moving team-name watermark."
+                />
+                {s.protection.enabled && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Views per clue"><Input type="number" min={1} value={s.protection.max_reveals} onChange={(e) => sub("protection", { max_reveals: num(e.target.value) })} /></Field>
+                      <Field label="Seconds per view"><Input type="number" min={5} value={s.protection.reveal_seconds} onChange={(e) => sub("protection", { reveal_seconds: num(e.target.value) })} /></Field>
+                    </div>
+                    <Switch
+                      checked={s.protection.burn_on_leave}
+                      onChange={(v) => sub("protection", { burn_on_leave: v })}
+                      label="Clue vanishes if they leave or screenshot"
+                      description="Leaving the page or pressing a screenshot key while the clue is open hides it until you restore it (Teams → Manage)."
+                    />
+                  </>
+                )}
+              </div>
+            </Card>
+
+            <Card>
+              <CardHeader title="Photo & video submissions" icon={<Camera className="h-4 w-4" />} />
               <div className="space-y-3">
                 <Switch checked={s.photo.allow_gallery_upload} onChange={(v) => sub("photo", { allow_gallery_upload: v })} label="Allow upload from device gallery" description="For accessibility / devices without browser camera support. Uploads are labelled for reviewers." />
                 <Switch checked={s.photo.allow_late_submissions} onChange={(v) => sub("photo", { allow_late_submissions: v })} label="Accept late submissions (with penalty)" description="Off = clue closes and auto-skips at its deadline." />
-                <Field label="Max photo size (MB)" className="w-40"><Input type="number" min={1} max={10} value={s.photo.max_size_mb} onChange={(e) => sub("photo", { max_size_mb: num(e.target.value) })} /></Field>
+                <div className="grid grid-cols-3 gap-3">
+                  <Field label="Max photo (MB)"><Input type="number" min={1} max={10} value={s.photo.max_size_mb} onChange={(e) => sub("photo", { max_size_mb: num(e.target.value) })} /></Field>
+                  <Field label="Max video (s)"><Input type="number" min={5} max={180} value={s.photo.max_video_seconds} onChange={(e) => sub("photo", { max_video_seconds: num(e.target.value) })} /></Field>
+                  <Field label="Max video (MB)"><Input type="number" min={5} max={50} value={s.photo.max_video_mb} onChange={(e) => sub("photo", { max_video_mb: num(e.target.value) })} /></Field>
+                </div>
+                <p className="text-xs text-slate-500">Choose photo, video or both per clue in Clues → Edit.</p>
               </div>
             </Card>
           </div>
