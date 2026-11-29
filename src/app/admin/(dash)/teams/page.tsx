@@ -10,7 +10,7 @@ import { publicEnv } from "@/lib/env";
 import type { TeamRow } from "@/lib/types";
 
 type TeamListRow = TeamRow & {
-  members: { name: string; email: string | null; is_leader: boolean }[];
+  members: { name: string; email: string | null; phone?: string | null; is_leader: boolean }[];
   score: number;
   rank: number | null;
   completed: number;
@@ -127,6 +127,11 @@ export default function TeamsPage() {
                   <p className="font-mono text-[11px] text-slate-500">
                     {t.team_uid} · code <span className="text-cyan">{t.join_code}</span>
                   </p>
+                  {t.contact_phone && (
+                    <a href={`tel:${t.contact_phone}`} className="text-[11px] text-slate-400 underline-offset-2 hover:underline">
+                      📞 {t.leader_name} · {t.contact_phone}
+                    </a>
+                  )}
                 </div>
                 <span className="font-display text-lg font-semibold tabular-nums text-neon">{t.score}</span>
               </div>
@@ -171,6 +176,7 @@ export default function TeamsPage() {
                     <p className="font-mono text-[11px] text-slate-500">
                       {t.team_uid} · code <span className="text-cyan">{t.join_code}</span>
                     </p>
+                    {t.contact_phone && <p className="text-[11px] text-slate-400">📞 {t.leader_name} · {t.contact_phone}</p>}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
@@ -262,7 +268,7 @@ export default function TeamsPage() {
 
 function CreateTeamModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (c: Creds) => void }) {
   const toast = useToast();
-  const [f, setF] = useState({ name: "", leader_name: "", members: "", contact_email: "" });
+  const [f, setF] = useState({ name: "", leader_name: "", contact_phone: "", members: "", contact_email: "" });
   const [busy, setBusy] = useState(false);
   async function submit() {
     setBusy(true);
@@ -272,7 +278,7 @@ function CreateTeamModal({ open, onClose, onCreated }: { open: boolean; onClose:
         body: JSON.stringify({ ...f, members: f.members.split(",").map((m) => m.trim()).filter(Boolean) }),
       });
       onCreated({ ...r.credentials, name: r.team.name });
-      setF({ name: "", leader_name: "", members: "", contact_email: "" });
+      setF({ name: "", leader_name: "", contact_phone: "", members: "", contact_email: "" });
     } catch (e) {
       toast({ kind: "error", title: (e as Error).message });
     } finally {
@@ -297,6 +303,7 @@ function CreateTeamModal({ open, onClose, onCreated }: { open: boolean; onClose:
       <div className="space-y-3">
         <Field label="Team name"><Input value={f.name} onChange={set("name")} /></Field>
         <Field label="Leader name"><Input value={f.leader_name} onChange={set("leader_name")} /></Field>
+        <Field label="Leader mobile (optional)"><Input type="tel" value={f.contact_phone} onChange={set("contact_phone")} /></Field>
         <Field label="Other members" hint="Comma separated"><Input value={f.members} onChange={set("members")} /></Field>
         <Field label="Contact email (optional)"><Input type="email" value={f.contact_email} onChange={set("contact_email")} /></Field>
       </div>
@@ -333,7 +340,7 @@ function CredentialsModal({ creds, onClose }: { creds: Creds | null; onClose: ()
 
 interface Detail {
   team: TeamRow;
-  members: { id: string; name: string; email: string | null; is_leader: boolean }[];
+  members: { id: string; name: string; email: string | null; phone?: string | null; is_leader: boolean }[];
   progress: { id: string; status: string; unlocked_at: string; completed_at: string | null; location_verified_at: string | null; gps_attempts: number; hint_used: boolean; clues: { order_index: number; title: string } | null }[];
   verifications: { id: string; created_at: string; distance_m: number; accuracy: number; verified: boolean; suspicious: boolean; suspicion_reasons: string[] }[];
   anticheat: { id: string; created_at: string; type: string; counted: boolean; ignored: boolean; user_agent: string | null }[];
@@ -380,8 +387,22 @@ function TeamDetail({ id, onClose, onChanged, onCreds, toast }: { id: string; on
             {t.submissions_locked && <Badge tone="amber">submissions locked</Badge>}
             <Badge tone="slate">{t.warning_count} warnings</Badge>
             <Badge tone="neon">{total} pts</Badge>
-            <span className="text-xs text-slate-500">Members: {data.members.map((m) => m.name + (m.is_leader ? " ★" : "")).join(", ")}</span>
           </div>
+          <ul className="grid gap-1 text-xs text-slate-400 sm:grid-cols-2">
+            {data.members.map((m) => (
+              <li key={m.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/5 px-2.5 py-1.5">
+                <span className="truncate">
+                  {m.name}
+                  {m.is_leader && <span className="text-amber"> ★ leader</span>}
+                </span>
+                {m.phone ? (
+                  <a href={`tel:${m.phone}`} className="shrink-0 text-cyan hover:underline">📞 {m.phone}</a>
+                ) : (
+                  <span className="text-slate-600">no number</span>
+                )}
+              </li>
+            ))}
+          </ul>
 
           {org && t.status === "pending" && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber/40 bg-amber/10 p-3 text-sm text-amber">

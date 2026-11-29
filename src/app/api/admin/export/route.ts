@@ -23,13 +23,13 @@ export const GET = route(async (req) => {
       break;
     }
     case "teams": {
-      const { data } = await db.from("teams").select("*,team_members(name,email,is_leader)").eq("event_id", event.id);
+      const { data } = await db.from("teams").select("*,team_members(name,email,phone,is_leader)").eq("event_id", event.id);
       body = csv(
         (data ?? []).map((t) => ({
           ...t,
-          members: (t.team_members ?? []).map((m: { name: string }) => m.name),
+          members: (t.team_members ?? []).map((m: { name: string; phone: string | null }) => (m.phone ? `${m.name} (${m.phone})` : m.name)),
         })),
-        ["team_uid", "name", "username", "join_code", "leader_name", "contact_email", "members", "status", "flagged", "warning_count", "started_at", "finished_at", "created_at"],
+        ["team_uid", "name", "username", "join_code", "leader_name", "contact_phone", "contact_email", "members", "status", "flagged", "warning_count", "started_at", "finished_at", "created_at"],
       );
       break;
     }

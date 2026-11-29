@@ -10,10 +10,19 @@ import { signInAsEmail } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 
+const phone = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s()-]/g, ""))
+  .refine((v) => /^\+?\d{10,15}$/.test(v), "Enter a valid mobile number (10 digits)");
+
+const member = z.union([z.string().trim().max(80), z.object({ name: z.string().trim().max(80), phone: z.string().trim().max(20).optional() })]);
+
 const schema = z.object({
   teamName: z.string().trim().min(2, "Team name is too short").max(48),
   leaderName: z.string().trim().min(2, "Leader name is too short").max(80),
-  members: z.array(z.string().trim().max(80)).max(8).default([]),
+  leaderPhone: phone,
+  members: z.array(member).max(8).default([]),
   contactEmail: z.string().email().optional().or(z.literal("")),
   consent: z.literal(true, { errorMap: () => ({ message: "Please accept the notice" }) }),
 });
@@ -63,6 +72,7 @@ export const POST = route(async (req) => {
       username,
       leader_name: body.leaderName,
       contact_email: body.contactEmail || null,
+      contact_phone: body.leaderPhone,
       status: needsApproval ? "pending" : "active",
       ...codes,
     })
@@ -73,20 +83,22 @@ export const POST = route(async (req) => {
     throw new HttpError(409, "Could not create team (name may be taken).");
   }
 
-  const others = (body.members ?? []).filter((m) => m && m !== body.leaderName);
+  const others = (body.members ?? [])
+    .map((m) => (typeof m === "string" ? { name: m.trim(), phone: "" } : { name: m.name.trim(), phone: m.phone ?? "" }))
+    .filter((m) => m.name && m.name !== body.leaderName);
   await db.from("team_members").insert([
-    { team_id: team.id, name: body.leaderName, is_leader: true, email: body.contactEmail || null },
-    ...others.map((name) => ({ team_id: team.id, name, is_leader: false })),
+    { team_id: team.id, name: body.leaderName, is_leader: true, email: body.contactEmail || null, phone: body.leaderPhone },
+    ...others.map((m) => ({ team_id: team.id, name: m.name, is_leader: false, phone: m.phone?.replace(/[\s()-]/g, "") || null })),
   ]);
   await db.from("profiles").upsert({ id: created.user.id, team_id: team.id, role: "participant" });
-  const memberList = [body.leaderName, ...others].join(", ");
+  const memberList = [body.leaderName, ...others.map((m) => m.name)].join(", ");
   await notify(db, {
     event_id: event.id,
     team,
     type: needsApproval ? "team_pending" : "team_registered",
     severity: needsApproval ? "warning" : "info",
     message: needsApproval
-      ? `🆕 Team ${team.name} wants to join (${memberList}). Approve it in Teams → Pending.`
+      ? `🆕 Team ${team.name} wants to join (${memberList} · 📞 ${body.leaderPhone}). Approve it in Teams → Pending.`
       : `🆕 Team ${team.name} registered (${others.length + 1} members).`,
   });
 

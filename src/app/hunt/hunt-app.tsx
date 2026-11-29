@@ -32,6 +32,7 @@ import { ProgressTrack } from "@/components/hunt/progress-track";
 import { VerifyPanel } from "@/components/hunt/verify-panel";
 import { CameraCapture, type CapturePosition } from "@/components/hunt/camera-capture";
 import { ProtectedClue } from "@/components/hunt/protected-clue";
+import { TeamDashboard } from "@/components/hunt/team-dashboard";
 import { useLiveLocation } from "@/hooks/use-live-location";
 import { requiredKinds } from "@/lib/media";
 import { useServerNow } from "@/hooks/use-server-clock";
@@ -464,7 +465,9 @@ export function HuntApp() {
           <Card className="text-center">
             <Hourglass className="mx-auto h-10 w-10 text-cyan" />
             <h2 className="mt-3 font-display text-xl font-bold text-white">Standby, explorer</h2>
-            <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">Your first clue unlocks automatically when the hunt starts. Charge your phone and enable location services.</p>
+            <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+              You&apos;re approved! Your first problem unlocks automatically on {new Date(state.event.start_at).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}. Charge your phone and turn on location.
+            </p>
           </Card>
         ) : phase === "paused" ? (
           <Card className="border-amber/40 text-center">
@@ -637,6 +640,8 @@ export function HuntApp() {
             <p className="mt-2 text-sm text-slate-400">Preparing your next clue…</p>
           </Card>
         )}
+
+        {team.status !== "disqualified" && <TeamDashboard state={state} phase={phase} />}
 
         {/* retakes */}
         {state.retakes.length > 0 && huntActive && (
