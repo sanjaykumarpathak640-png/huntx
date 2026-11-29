@@ -19,6 +19,8 @@ export interface PublicEvent {
     teams: number;
     clues: number;
     registration_open: boolean;
+    /** why "New team" is unavailable: the event is over, or organisers closed sign-ups */
+    registration_closed_reason: "ended" | "closed" | null;
   };
 }
 
@@ -50,6 +52,7 @@ export async function getPublicEvent(): Promise<PublicEvent> {
         teams: teams ?? 0,
         clues: clues ?? 0,
         registration_open: settings.registration_open && phase !== "ended",
+        registration_closed_reason: phase === "ended" ? "ended" : !settings.registration_open ? "closed" : null,
       },
     };
   } catch (e) {

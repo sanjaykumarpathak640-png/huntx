@@ -10,7 +10,15 @@ export const dynamic = "force-dynamic";
 export const GET = route(async () => {
   const { db } = await requireAdmin();
   const current = await loadCurrentEvent(db);
-  if (!current) return json({ event: null, serverNow: Date.now() });
+  const { data: all } = await db.from("events").select("id,name,start_at,end_at,status,is_current").order("created_at", { ascending: false }).limit(20);
+  const ids = (all ?? []).map((e) => e.id);
+  const [{ data: tc }, { data: cc }] = await Promise.all([
+    ids.length ? db.from("teams").select("event_id").in("event_id", ids) : Promise.resolve({ data: [] as { event_id: string }[] }),
+    ids.length ? db.from("clues").select("event_id").in("event_id", ids) : Promise.resolve({ data: [] as { event_id: string }[] }),
+  ]);
+  const count = (rows: { event_id: string }[] | null, id: string) => (rows ?? []).filter((r) => r.event_id === id).length;
+  const events = (all ?? []).map((e) => ({ ...e, phase: eventPhase(e), teams: count(tc, e.id), clues: count(cc, e.id) }));
+  if (!current) return json({ event: null, events, serverNow: Date.now() });
   const { event, settings } = current;
   const ev = event.id;
 
@@ -29,6 +37,7 @@ export const GET = route(async () => {
   return json({
     serverNow: Date.now(),
     event: { ...event, phase: eventPhase(event), remaining_ms: remainingMs(event) },
+    events,
     settings,
     stats: {
       teams: t.length,
@@ -61,6 +70,7 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("end") }),
   z.object({ action: z.literal("emergency_stop"), message: z.string().max(300).optional() }),
   z.object({ action: z.literal("extend"), minutes: z.number().int().min(1).max(24 * 60) }),
+  z.object({ action: z.literal("make_current"), event_id: z.string().uuid() }),
 ]);
 
 export const PATCH = route(async (req) => {
@@ -69,8 +79,17 @@ export const PATCH = route(async (req) => {
   const nowIso = new Date().toISOString();
   const now = Date.now();
 
+  if (body.action === "make_current") {
+    const { data: target } = await db.from("events").select("id").eq("id", body.event_id).maybeSingle();
+    if (!target) throw new HttpError(404, "Event not found.");
+    await db.from("events").update({ is_current: false }).eq("is_current", true);
+    await db.from("events").update({ is_current: true }).eq("id", target.id);
+    return json({ ok: true });
+  }
+
   if (body.action === "create") {
     if (Date.parse(body.end_at) <= Date.parse(body.start_at)) throw new HttpError(400, "End must be after start.");
+    if (Date.parse(body.end_at) <= now) throw new HttpError(400, "The end time is already in the past — pick a future date.");
     await db.from("events").update({ is_current: false }).eq("is_current", true);
     const { data, error } = await db
       .from("events")

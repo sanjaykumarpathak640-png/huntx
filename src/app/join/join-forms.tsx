@@ -8,10 +8,20 @@ import { api, cn } from "@/lib/utils";
 
 const clean = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 
-export function JoinForms({ registrationOpen, eventName, configured }: { registrationOpen: boolean; eventName: string | null; configured: boolean }) {
+export function JoinForms({
+  registrationOpen,
+  closedReason,
+  eventName,
+  configured,
+}: {
+  registrationOpen: boolean;
+  closedReason: "ended" | "closed" | "none" | null;
+  eventName: string | null;
+  configured: boolean;
+}) {
   const params = useSearchParams();
   const qrCode = clean(params.get("code") ?? "");
-  const [tab, setTab] = useState<"code" | "register">(params.get("tab") === "register" && registrationOpen ? "register" : "code");
+  const [tab, setTab] = useState<"code" | "register">(params.get("tab") === "register" ? "register" : "code");
 
   return (
     <div className="animate-rise">
@@ -29,16 +39,16 @@ export function JoinForms({ registrationOpen, eventName, configured }: { registr
           I have a code
         </button>
         <button
-          onClick={() => registrationOpen && setTab("register")}
-          disabled={!registrationOpen}
-          className={cn("rounded-lg py-2.5 transition disabled:opacity-40", tab === "register" ? "bg-white/10 text-white" : "text-slate-500")}
-          title={registrationOpen ? undefined : "Registration is closed — organisers will give you a code"}
+          onClick={() => setTab("register")}
+          className={cn("rounded-lg py-2.5 transition", tab === "register" ? "bg-white/10 text-white" : "text-slate-400")}
         >
           New team
         </button>
       </div>
 
-      <div className="glass mt-4 p-5">{tab === "code" ? <CodeForm initial={qrCode} /> : <RegisterForm />}</div>
+      <div className="glass mt-4 p-5">
+        {tab === "code" ? <CodeForm initial={qrCode} /> : registrationOpen ? <RegisterForm /> : <RegistrationClosed reason={closedReason} onCode={() => setTab("code")} />}
+      </div>
     </div>
   );
 }
@@ -222,5 +232,25 @@ function RegisterForm() {
         <UserPlus className="h-4 w-4" /> Create team
       </Button>
     </form>
+  );
+}
+
+function RegistrationClosed({ reason, onCode }: { reason: "ended" | "closed" | "none" | null; onCode: () => void }) {
+  const text =
+    reason === "ended"
+      ? { title: "This event is over", body: "The organisers haven't opened the next hunt yet. New teams can sign up as soon as they set the new dates." }
+      : reason === "none"
+        ? { title: "No hunt is open yet", body: "The organisers haven't set up an event yet. Check back soon." }
+        : reason === "closed"
+          ? { title: "Sign-ups are closed", body: "The organisers have closed team registration. Ask them for your team code." }
+          : { title: "Registration isn't available", body: "The site is not connected yet. Please try again later." };
+  return (
+    <div className="text-center">
+      <p className="font-display text-lg font-semibold text-white">{text.title}</p>
+      <p className="mt-2 text-sm text-slate-400">{text.body}</p>
+      <Button className="mt-5 w-full" onClick={onCode}>
+        I already have a team code
+      </Button>
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import { CalendarClock, Camera, Database, EyeOff, KeyRound, Plus, Save, Shield, 
 import { Badge, Button, Card, CardHeader, Field, Input, Modal, Select, Spinner, Switch, Textarea } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { useAdmin, useAdminData } from "@/components/admin/admin-context";
-import { api } from "@/lib/utils";
+import { api, cn } from "@/lib/utils";
 import type { EventSettings } from "@/lib/settings";
 import type { EventRow } from "@/lib/types";
 
@@ -14,7 +14,10 @@ const fromLocal = (v: string) => new Date(v).toISOString();
 export default function SettingsPage() {
   const toast = useToast();
   const { can, refreshMeta } = useAdmin();
-  const ev = useAdminData<{ event: EventRow | null }>("/api/admin/event");
+  const ev = useAdminData<{
+    event: (EventRow & { phase?: string }) | null;
+    events?: { id: string; name: string; start_at: string; end_at: string; is_current: boolean; phase: string; teams: number; clues: number }[];
+  }>("/api/admin/event");
   const st = useAdminData<{ settings: EventSettings }>(ev.data?.event ? "/api/admin/settings" : null, [ev.data?.event?.id]);
   const [details, setDetails] = useState<{ name: string; description: string; venue: string; rules: string; start_at: string; end_at: string } | null>(null);
   const [s, setS] = useState<EventSettings | null>(null);
@@ -47,6 +50,22 @@ export default function SettingsPage() {
         }),
       });
       toast({ kind: "success", title: "Event details saved" });
+      refreshMeta();
+    } catch (e) {
+      toast({ kind: "error", title: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function makeCurrent(id: string) {
+    setBusy(id);
+    try {
+      await api("/api/admin/event", { method: "PATCH", body: JSON.stringify({ action: "make_current", event_id: id }) });
+      toast({ kind: "success", title: "Current event switched" });
+      setDetails(null);
+      setS(null);
+      ev.reload();
       refreshMeta();
     } catch (e) {
       toast({ kind: "error", title: (e as Error).message });
@@ -115,6 +134,12 @@ export default function SettingsPage() {
       {details && (
         <Card>
           <CardHeader title="Event details & schedule" subtitle="Times are in your local timezone; the server is the source of truth." icon={<CalendarClock className="h-4 w-4" />} />
+          {ev.data?.event && Date.parse(ev.data.event.end_at) <= Date.now() && (
+            <div className="mb-4 rounded-xl border border-danger/40 bg-danger/10 p-3 text-sm text-danger">
+              ⚠️ This event ended on {new Date(ev.data.event.end_at).toLocaleString("en-IN")}. New teams <b>cannot register</b> and nobody can play.
+              Set a future <b>Start</b> and <b>End</b> below and press <b>Save details</b>.
+            </div>
+          )}
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Event name"><Input value={details.name} onChange={(e) => setDetails({ ...details, name: e.target.value })} /></Field>
             <Field label="Venue"><Input value={details.venue} onChange={(e) => setDetails({ ...details, venue: e.target.value })} /></Field>
@@ -126,6 +151,38 @@ export default function SettingsPage() {
           <div className="mt-4 flex justify-end">
             <Button variant="primary" onClick={saveDetails} loading={busy === "details"}><Save className="h-4 w-4" /> Save details</Button>
           </div>
+        </Card>
+      )}
+
+      {(ev.data?.events?.length ?? 0) > 1 && (
+        <Card>
+          <CardHeader
+            title="Your events"
+            subtitle="Teams, clues and the website always use the current event. Switch here if you created a new event by mistake."
+            icon={<CalendarClock className="h-4 w-4" />}
+          />
+          <ul className="space-y-2">
+            {ev.data!.events!.map((e) => (
+              <li key={e.id} className={cn("flex flex-wrap items-center gap-2 rounded-xl border p-3 text-sm", e.is_current ? "border-neon/40 bg-neon/5" : "border-white/10")}>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-slate-100">{e.name}</p>
+                  <p className="text-xs text-slate-500">
+                    {new Date(e.start_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} → {new Date(e.end_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · {e.teams} teams · {e.clues} clues
+                  </p>
+                </div>
+                <Badge tone={e.phase === "ended" ? "slate" : e.phase === "live" ? "neon" : "cyan"}>{e.phase}</Badge>
+                {e.is_current ? (
+                  <Badge tone="neon">current</Badge>
+                ) : (
+                  can("organiser") && (
+                    <Button size="sm" onClick={() => makeCurrent(e.id)} loading={busy === e.id}>
+                      Make current
+                    </Button>
+                  )
+                )}
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 
