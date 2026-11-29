@@ -17,7 +17,7 @@ const STEPS = [
 ];
 
 const DEFAULT_RULES = [
-  "Each team gets one 6-letter team code. Share it only with your teammates.",
+  "Register your team for each event to get a 6-letter team code (valid only for that event). Share it only with your teammates.",
   "Photos must be captured live through the HuntX camera.",
   "Verify your GPS location at each spot before capturing.",
   "Hints are available but cost points.",
@@ -78,7 +78,7 @@ export default async function Home() {
               <Link href="/join?tab=register" className="inline-flex h-12 items-center gap-2 rounded-xl bg-neon px-6 font-semibold text-ink-950 shadow-neon transition hover:bg-neon-glow">
                 Join Event · Create team <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link href="/join" className="inline-flex h-12 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-6 text-slate-200 hover:bg-white/[0.08]">
+              <Link href="/join?tab=code" className="inline-flex h-12 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-6 text-slate-200 hover:bg-white/[0.08]">
                 I have a team code
               </Link>
               <Link href="/leaderboard" className="inline-flex h-12 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-6 text-slate-200 hover:bg-white/[0.08]">

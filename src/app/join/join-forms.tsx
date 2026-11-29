@@ -21,15 +21,25 @@ export function JoinForms({
 }) {
   const params = useSearchParams();
   const qrCode = clean(params.get("code") ?? "");
-  const [tab, setTab] = useState<"code" | "register">(params.get("tab") === "register" ? "register" : "code");
+  const wantsCode = params.get("tab") === "code" || qrCode.length > 0;
+  // New visitors land on "New team" while sign-ups are open; a QR / ?tab=code opens the code form.
+  const [tab, setTab] = useState<"code" | "register">(params.get("tab") === "register" || (!wantsCode && registrationOpen) ? "register" : "code");
+  const [expired, setExpired] = useState(params.get("expired") === "1");
 
   return (
     <div className="animate-rise">
       <p className="hud-label">{eventName ?? "HuntX"}</p>
       <h1 className="mt-2 font-display text-3xl font-bold text-white">{tab === "code" ? "Enter your team code" : "Create your team"}</h1>
       <p className="mt-2 text-sm text-slate-400">
-        {tab === "code" ? "One 6-letter code per team. Every member uses the same code." : "Takes 20 seconds. You'll get a team code to share with your teammates."}
+        {tab === "code"
+          ? "Your team code for THIS event. Every member uses the same code."
+          : "Takes 20 seconds. Each event needs a new registration — you'll get a fresh team code to share with your teammates."}
       </p>
+      {expired && (
+        <p className="mt-4 rounded-xl border border-amber/30 bg-amber/10 p-3 text-xs text-amber">
+          Your old team code was for an earlier event. Every new event needs a fresh registration — create your team again below to get a new code.
+        </p>
+      )}
       {!configured && (
         <p className="mt-4 rounded-xl border border-amber/30 bg-amber/10 p-3 text-xs text-amber">Backend not configured yet.</p>
       )}
@@ -47,13 +57,21 @@ export function JoinForms({
       </div>
 
       <div className="glass mt-4 p-5">
-        {tab === "code" ? <CodeForm initial={qrCode} /> : registrationOpen ? <RegisterForm /> : <RegistrationClosed reason={closedReason} onCode={() => setTab("code")} />}
+        {tab === "code" ? (
+          <CodeForm
+            initial={qrCode}
+            onOldCode={() => {
+              setExpired(true);
+              setTab("register");
+            }}
+          />
+        ) : registrationOpen ? <RegisterForm /> : <RegistrationClosed reason={closedReason} onCode={() => setTab("code")} />}
       </div>
     </div>
   );
 }
 
-function CodeForm({ initial }: { initial: string }) {
+function CodeForm({ initial, onOldCode }: { initial: string; onOldCode: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const [code, setCode] = useState(initial);
@@ -70,8 +88,13 @@ function CodeForm({ initial }: { initial: string }) {
       router.replace(r.redirect);
       router.refresh();
     } catch (err) {
-      toast({ kind: "error", title: (err as Error).message });
       setLoading(false);
+      if ((err as Error & { status?: number }).status === 410) {
+        setCode("");
+        onOldCode();
+        return;
+      }
+      toast({ kind: "error", title: (err as Error).message });
       inputRef.current?.focus();
     }
   }

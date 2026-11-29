@@ -4,6 +4,7 @@ import { rateLimit } from "@/lib/server/rate-limit";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { teamEmail } from "@/lib/server/codes";
 import { normaliseCode, signInAsEmail } from "@/lib/server/session";
+import { OLD_EVENT_MESSAGE, isCurrentEventTeam } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +23,9 @@ export const POST = route(async (req) => {
   if (code.length !== 6) throw new HttpError(400, "Team code has 6 characters.");
 
   const db = getAdminSupabase();
-  const { data: team } = await db.from("teams").select("id,username,status,name,auth_user_id").eq("join_code", code).maybeSingle();
+  const { data: team } = await db.from("teams").select("id,event_id,username,status,name,auth_user_id").eq("join_code", code).maybeSingle();
   if (!team || !team.auth_user_id) throw new HttpError(404, "No team found with this code. Check the code and try again.");
+  if (!(await isCurrentEventTeam(db, team.event_id))) throw new HttpError(410, OLD_EVENT_MESSAGE, { old_event: true });
   if (team.status === "disabled") throw new HttpError(403, "This team has been disabled by the organisers.");
 
   await signInAsEmail(teamEmail(team.username));

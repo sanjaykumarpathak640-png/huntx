@@ -71,6 +71,11 @@ export function HuntApp() {
     } catch (e) {
       const err = e as Error & { status?: number };
       if (err.status === 401) router.replace("/join");
+      else if (err.status === 410) {
+        // code from an earlier event: sign out and register again
+        await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+        router.replace("/join?tab=register&expired=1");
+      }
       else setLoadError(err.message);
     } finally {
       loadingRef.current = false;
