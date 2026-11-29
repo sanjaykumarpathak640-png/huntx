@@ -98,6 +98,47 @@
   color: #94a3b8 !important;
 }
 
+/* Phones: backdrop-filter blur on many stacked cards makes scrolling janky on
+   mobile GPUs. Use solid surfaces instead — same look, far cheaper to paint. */
+@media (max-width: 1023px), (pointer: coarse) {
+  .glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: rgb(10 17 32 / 0.96);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+  .glass-strong,
+  .backdrop-blur,
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  header.sticky,
+  .sticky.backdrop-blur-xl {
+    background-color: rgb(3 6 13 / 0.97) !important;
+  }
+  /* decorative heavy layers */
+  .mobile-lite {
+    display: none !important;
+  }
+  .huntx-tiles {
+    filter: invert(1) hue-rotate(180deg) brightness(0.85);
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+}
+button,
+a {
+  touch-action: manipulation; /* no 300 ms tap delay / double-tap zoom on buttons */
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

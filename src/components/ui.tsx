@@ -209,15 +209,32 @@ export function Modal({
 }
 
 /* ---------- Misc ---------- */
-export function Stat({ label, value, sub, icon, accent = "text-slate-100", className }: { label: string; value: React.ReactNode; sub?: React.ReactNode; icon?: React.ReactNode; accent?: string; className?: string }) {
+export function Stat({
+  label,
+  value,
+  sub,
+  icon,
+  accent = "text-slate-100",
+  className,
+  compact,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  icon?: React.ReactNode;
+  accent?: string;
+  className?: string;
+  /** smaller on phones so four fit in one row */
+  compact?: boolean;
+}) {
   return (
-    <div className={cn("glass min-w-0 p-4", className)}>
-      <div className="flex items-center justify-between">
-        <span className="hud-label">{label}</span>
-        {icon && <span className="text-slate-600">{icon}</span>}
+    <div className={cn("glass min-w-0", compact ? "px-2 py-2.5 text-center sm:p-4 sm:text-left" : "p-4", className)}>
+      <div className={cn("flex items-center", compact ? "justify-center sm:justify-between" : "justify-between")}>
+        <span className={cn("hud-label", compact && "tracking-[0.12em] sm:tracking-[0.22em]")}>{label}</span>
+        {icon && <span className={cn("text-slate-600", compact && "hidden sm:inline")}>{icon}</span>}
       </div>
-      <div className={cn("mt-2 font-display text-2xl font-semibold tabular-nums", accent)}>{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}
+      <div className={cn("font-display font-semibold tabular-nums", compact ? "mt-1 text-lg sm:mt-2 sm:text-2xl" : "mt-2 text-2xl", accent)}>{value}</div>
+      {sub && <div className={cn("mt-0.5 text-xs text-slate-500", compact && "hidden sm:block")}>{sub}</div>}
     </div>
   );
 }

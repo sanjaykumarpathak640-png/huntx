@@ -11,7 +11,7 @@ const STEPS = [
   { icon: Puzzle, title: "Decode", body: "Each clue is a riddle — sometimes in English, sometimes in Hindi. Crack it as a team." },
   { icon: MapPinned, title: "Locate", body: "Figure out which corner of the IIT Patna campus the clue points to." },
   { icon: Crosshair, title: "Verify", body: "Reach the spot and tap Verify Location. The server checks you're inside the geofence." },
-  { icon: Camera, title: "Capture", body: "Shoot the photo live through the HuntX camera. No gallery uploads." },
+  { icon: Camera, title: "Capture", body: "Shoot the photo or video live through the HuntX camera. No gallery uploads." },
   { icon: Unlock, title: "Unlock", body: "Submit before the clue timer runs out to unlock the next clue." },
   { icon: Trophy, title: "Finish", body: "Points for photos, verified locations and speed. Climb the live leaderboard." },
 ];
@@ -21,7 +21,7 @@ const DEFAULT_RULES = [
   "Photos must be captured live through the HuntX camera.",
   "Verify your GPS location at each spot before capturing.",
   "Hints are available but cost points.",
-  "Leaving the hunt screen is recorded and may cost points.",
+  "Leaving the hunt screen alerts the organisers and may cost points.",
   "Respect campus rules. Do not enter restricted labs, hostels or rooftops.",
 ];
 
@@ -167,11 +167,11 @@ export default async function Home() {
               </div>
               <div className="flex gap-3">
                 <Crosshair className="mt-0.5 h-4 w-4 shrink-0 text-cyan" />
-                <p className="text-slate-300">Your GPS position only when you tap Verify Location (plus optional periodic updates if your team opts in).</p>
+                <p className="text-slate-300">Your live GPS position while the hunt is live (shown only to the organisers), and when you tap Verify Location.</p>
               </div>
               <div className="flex gap-3">
                 <Camera className="mt-0.5 h-4 w-4 shrink-0 text-cyan" />
-                <p className="text-slate-300">The camera only while the capture screen is open and only when you press the shutter.</p>
+                <p className="text-slate-300">The camera (and microphone for video tasks) only while the capture screen is open.</p>
               </div>
               <div className="flex gap-3">
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-cyan" />
