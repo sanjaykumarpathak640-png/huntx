@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { publicEnv } from "@/lib/env";
 
 /**
  * Refreshes the Supabase session cookie on every request and redirects
@@ -8,8 +9,8 @@ import { createServerClient } from "@supabase/ssr";
  */
 export async function middleware(req: NextRequest) {
   let res = NextResponse.next({ request: req });
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = publicEnv.supabaseUrl;
+  const key = publicEnv.supabaseAnonKey;
   if (!url || !key || url.includes("YOUR-PROJECT-REF")) return res;
 
   const supabase = createServerClient(url, key, {
