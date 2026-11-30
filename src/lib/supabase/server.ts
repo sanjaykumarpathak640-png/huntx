@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { noStoreFetch } from "./admin";
 import { PLACEHOLDER_KEY, PLACEHOLDER_URL, isSupabaseConfigured, publicEnv } from "@/lib/env";
 
 /** Cookie-bound server client (acts as the signed-in user, RLS applies). */
@@ -11,6 +12,7 @@ export function createServerSupabase() {
     ok ? publicEnv.supabaseUrl : PLACEHOLDER_URL,
     ok ? publicEnv.supabaseAnonKey : PLACEHOLDER_KEY,
     {
+      global: { fetch: noStoreFetch },
       cookies: {
         getAll() {
           return cookieStore.getAll();

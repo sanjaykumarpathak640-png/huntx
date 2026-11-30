@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ToastProvider } from "@/components/toast";
 
+// Never serve database reads from the Next.js Data Cache (see lib/supabase/admin.ts).
+export const fetchCache = "force-no-store";
+
 export const metadata: Metadata = {
   title: { default: "HuntX – Smart Campus Treasure Hunt", template: "%s · HuntX" },
   description: "Decode cryptic clues, reach the spot, verify GPS and capture the shot. The photography treasure hunt of IIT Patna.",
