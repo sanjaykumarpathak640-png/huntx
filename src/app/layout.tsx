@@ -1,4 +1,9 @@
 import type { Metadata, Viewport } from "next";
+// Fonts are served from this site (no render-blocking request to Google Fonts,
+// and phones only download the character ranges a page actually uses).
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 import { ToastProvider } from "@/components/toast";
 
@@ -24,15 +29,6 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
-        />
-      </head>
       <body className="min-h-dvh">
         <ToastProvider>{children}</ToastProvider>
       </body>

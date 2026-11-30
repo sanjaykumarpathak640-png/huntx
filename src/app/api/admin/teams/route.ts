@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = route(async () => {
   const { db, event, settings } = await requireAdminEvent();
-  const [{ data: teams }, { data: members }, { data: active }, board, { data: live }] = await Promise.all([
+  const [{ data: teams }, { data: members }, { data: active }, board, { data: live }, { data: sets }] = await Promise.all([
     db.from("teams").select("*").eq("event_id", event.id).order("created_at"),
     db.from("team_members").select("team_id,name,email,phone,is_leader,teams!inner(event_id)").eq("teams.event_id", event.id),
     db
@@ -18,7 +18,10 @@ export const GET = route(async () => {
       .eq("status", "active"),
     computeLeaderboard(db, event, settings),
     db.from("team_live_locations").select("team_id,updated_at").eq("event_id", event.id),
+    db.from("team_clues").select("team_id,teams!inner(event_id)").eq("teams.event_id", event.id),
   ]);
+  const clueCount = new Map<string, number>();
+  for (const r of sets ?? []) clueCount.set(r.team_id, (clueCount.get(r.team_id) ?? 0) + 1);
   const liveAt = new Map((live ?? []).map((l) => [l.team_id, l.updated_at as string]));
   const byTeam = new Map(board.map((r) => [r.team_id, r]));
   const rows = (teams ?? []).map((t) => {
@@ -29,6 +32,7 @@ export const GET = route(async () => {
     const la = liveAt.get(t.id);
     return {
       ...t,
+      clue_count: clueCount.get(t.id) ?? 0,
       last_location_at: la && (!t.last_location_at || Date.parse(la) > Date.parse(t.last_location_at)) ? la : t.last_location_at,
       members: (members ?? []).filter((m) => m.team_id === t.id).map(({ teams: _t, team_id: _i, ...m }) => m),
       score: lb?.score ?? 0,

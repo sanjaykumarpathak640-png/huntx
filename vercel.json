@@ -1,3 +1,4 @@
 {
+  "regions": ["hnd1"],
   "crons": [{ "path": "/api/public/event", "schedule": "17 5 * * *" }]
 }

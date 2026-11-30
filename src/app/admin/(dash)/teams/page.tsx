@@ -11,6 +11,7 @@ import type { TeamRow } from "@/lib/types";
 
 type TeamListRow = TeamRow & {
   members: { name: string; email: string | null; phone?: string | null; is_leader: boolean }[];
+  clue_count?: number;
   score: number;
   rank: number | null;
   completed: number;
@@ -49,6 +50,11 @@ export default function TeamsPage() {
   const [creating, setCreating] = useState(false);
   const [creds, setCreds] = useState<Creds | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<"progress" | "clues">("progress");
+  const openTeam = (id: string, tab: "progress" | "clues" = "progress") => {
+    setDetailTab(tab);
+    setDetail(id);
+  };
   const [qr, setQr] = useState<TeamListRow | null>(null);
 
   const teams = useMemo(() => {
@@ -150,7 +156,12 @@ export default function TeamsPage() {
               )}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Button size="sm" variant="ghost" onClick={() => setQr(t)}><QrCode className="h-4 w-4" /> Code / QR</Button>
-                <Button size="sm" variant="secondary" onClick={() => setDetail(t.id)}><Eye className="h-4 w-4" /> Manage</Button>
+                <Button size="sm" variant="secondary" onClick={() => openTeam(t.id)}><Eye className="h-4 w-4" /> Manage</Button>
+                {can("organiser") && (
+                  <Button size="sm" variant="outline" className="col-span-2" onClick={() => openTeam(t.id, "clues")}>
+                    <Puzzle className="h-4 w-4" /> {t.clue_count ? `Clues · ${t.clue_count} set` : "Set clues for this team"}
+                  </Button>
+                )}
               </div>
             </li>
           ))}
@@ -209,7 +220,19 @@ export default function TeamsPage() {
                       <Button size="sm" variant="ghost" onClick={() => setQr(t)} aria-label="QR code">
                         <QrCode className="h-4 w-4" />
                       </Button>
-                      <Button size="sm" variant="secondary" onClick={() => setDetail(t.id)}>
+                      {can("organiser") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openTeam(t.id, "clues")}
+                          title="Set this team's clues"
+                          aria-label={`Set clues for ${t.name}`}
+                        >
+                          <Puzzle className="h-4 w-4" />
+                          {t.clue_count ? <span className="text-xs">{t.clue_count}</span> : null}
+                        </Button>
+                      )}
+                      <Button size="sm" variant="secondary" onClick={() => openTeam(t.id)}>
                         <Eye className="h-4 w-4" /> Manage
                       </Button>
                     </div>
@@ -255,6 +278,7 @@ export default function TeamsPage() {
       </Modal>
       {detail && (
         <TeamDetail
+          initialTab={detailTab}
           id={detail}
           onClose={() => setDetail(null)}
           onChanged={reload}
@@ -347,10 +371,24 @@ interface Detail {
   ledger: { id: string; created_at: string; kind: string; points: number; reason: string }[];
 }
 
-function TeamDetail({ id, onClose, onChanged, onCreds, toast }: { id: string; onClose: () => void; onChanged: () => void; onCreds: (c: Creds) => void; toast: ReturnType<typeof useToast> }) {
+function TeamDetail({
+  id,
+  initialTab = "progress",
+  onClose,
+  onChanged,
+  onCreds,
+  toast,
+}: {
+  id: string;
+  initialTab?: "progress" | "clues";
+  onClose: () => void;
+  onChanged: () => void;
+  onCreds: (c: Creds) => void;
+  toast: ReturnType<typeof useToast>;
+}) {
   const { can } = useAdmin();
   const { data, reload } = useAdminData<Detail>(`/api/admin/teams/${id}`);
-  const [tab, setTab] = useState<"progress" | "clues" | "anticheat" | "gps" | "score">("progress");
+  const [tab, setTab] = useState<"progress" | "clues" | "anticheat" | "gps" | "score">(initialTab);
   const [pts, setPts] = useState({ points: 50, reason: "" });
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);

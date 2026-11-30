@@ -19,9 +19,9 @@ const config: Config = {
         danger: { DEFAULT: "#ff4d6d" },
       },
       fontFamily: {
-        display: ['"Space Grotesk"', "system-ui", "sans-serif"],
-        sans: ['"Manrope"', "system-ui", "sans-serif"],
-        mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
+        display: ['"Space Grotesk Variable"', '"Space Grotesk"', "system-ui", "sans-serif"],
+        sans: ['"Manrope Variable"', '"Manrope"', "system-ui", "sans-serif"],
+        mono: ['"JetBrains Mono Variable"', '"JetBrains Mono"', "ui-monospace", "monospace"],
       },
       boxShadow: {
         neon: "0 0 0 1px rgba(57,255,136,.35), 0 0 24px -4px rgba(57,255,136,.45)",
