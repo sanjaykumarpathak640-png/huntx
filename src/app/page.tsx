@@ -59,9 +59,17 @@ export default async function Home() {
         <MapBackdrop />
         <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-14 sm:px-6 lg:grid-cols-[1.15fr_.85fr] lg:pb-24 lg:pt-20">
           <div className="animate-rise">
+            <div className="mb-6 flex items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/cultural-logo.png" alt="Cultural Section, IIT Patna logo" width={80} height={80} className="h-16 w-16 shrink-0 rounded-full shadow-[0_0_40px_-8px_rgba(255,255,255,.35)] ring-2 ring-white/20 sm:h-20 sm:w-20" />
+              <div>
+                <p className="font-display text-xl font-bold text-white sm:text-2xl">Cultural Section</p>
+                <p className="text-sm text-slate-400">IIT Patna presents</p>
+              </div>
+            </div>
             <p className="inline-flex items-center gap-2 rounded-full border border-neon/20 bg-neon/5 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.2em] text-neon">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neon" />
-              IIT Patna · Photography Hunt
+              Photography Treasure Hunt
             </p>
             <h1 className="mt-6 font-display text-[2.6rem] font-bold leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-[4.4rem]">
               Decode the clue.
@@ -189,7 +197,7 @@ export default async function Home() {
       <footer className="border-t border-white/5 bg-ink-950">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-xs text-slate-500 sm:flex-row sm:px-6">
           <Logo className="text-base" />
-          <p>Built for the photography treasure hunt at IIT Patna · Map data © OpenStreetMap contributors</p>
+          <p>Presented by the Cultural Section, IIT Patna · Map data © OpenStreetMap contributors</p>
           <div className="flex gap-4">
             <Link href="/join" className="hover:text-slate-300">Join</Link>
             <Link href="/leaderboard" className="hover:text-slate-300">Leaderboard</Link>

@@ -254,17 +254,18 @@ export function Empty({ icon, title, body, action }: { icon?: React.ReactNode; t
   );
 }
 
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, compact }: { className?: string; compact?: boolean }) {
   return (
-    <span className={cn("inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight text-white", className)}>
-      <svg viewBox="0 0 32 32" className="h-7 w-7" aria-hidden>
-        <circle cx="16" cy="16" r="13" fill="none" stroke="#39ff88" strokeWidth="1.6" strokeDasharray="4 3" />
-        <circle cx="16" cy="16" r="6" fill="none" stroke="#22d3ee" strokeWidth="1.6" />
-        <path d="M16 1v8M16 23v8M1 16h8M23 16h8" stroke="#39ff88" strokeWidth="1.6" strokeLinecap="round" />
-        <circle cx="16" cy="16" r="1.8" fill="#39ff88" />
-      </svg>
-      <span>
-        Hunt<span className="text-neon">X</span>
+    <span className={cn("inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-white", className)}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/cultural-logo-160.png" alt="Cultural Section, IIT Patna" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full ring-1 ring-white/20" />
+      <span className="flex flex-col leading-none">
+        <span>
+          Hunt<span className="text-neon">X</span>
+        </span>
+        {!compact && (
+          <span className="mt-1 font-sans text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Cultural Section · IIT Patna</span>
+        )}
       </span>
     </span>
   );

@@ -11,8 +11,8 @@ import { ToastProvider } from "@/components/toast";
 export const fetchCache = "force-no-store";
 
 export const metadata: Metadata = {
-  title: { default: "HuntX – Smart Campus Treasure Hunt", template: "%s · HuntX" },
-  description: "Decode cryptic clues, reach the spot, verify GPS and capture the shot. The photography treasure hunt of IIT Patna.",
+  title: { default: "HuntX – Cultural Section, IIT Patna", template: "%s · HuntX" },
+  description: "Decode cryptic clues, reach the spot, verify GPS and capture the shot. The photography treasure hunt by the Cultural Section, IIT Patna.",
   applicationName: "HuntX",
   icons: { icon: "/favicon.png", apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "HuntX", statusBarStyle: "black-translucent" },

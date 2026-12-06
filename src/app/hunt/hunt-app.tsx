@@ -291,7 +291,7 @@ export function HuntApp() {
       <header className="sticky top-0 z-40 border-b border-white/5 bg-ink-950/80 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4">
           <Link href="/">
-            <Logo className="text-base" />
+            <Logo className="text-base" compact />
           </Link>
           <div className="flex min-w-0 items-center gap-2">
             <span

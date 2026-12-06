@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "HuntX – Campus Treasure Hunt",
     short_name: "HuntX",
-    description: "Photography treasure hunt at IIT Patna",
+    description: "Photography treasure hunt by the Cultural Section, IIT Patna",
     start_url: "/hunt",
     scope: "/",
     display: "standalone",
