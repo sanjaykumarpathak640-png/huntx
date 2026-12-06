@@ -10,8 +10,24 @@ import { ToastProvider } from "@/components/toast";
 // Never serve database reads from the Next.js Data Cache (see lib/supabase/admin.ts).
 export const fetchCache = "force-no-store";
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.startsWith("http") ? process.env.NEXT_PUBLIC_SITE_URL : "https://huntx-iitp.vercel.app";
+const SHARE_TITLE = "HuntX – Cultural Section, IIT Patna";
+const SHARE_DESC = "Photography Treasure Hunt by the Cultural Section, IIT Patna. Decode the clue, find the place, take the shot.";
+
 export const metadata: Metadata = {
-  title: { default: "HuntX – Cultural Section, IIT Patna", template: "%s · HuntX" },
+  metadataBase: new URL(SITE_URL),
+  title: { default: SHARE_TITLE, template: "%s · HuntX" },
+  // Link preview card (WhatsApp, Instagram, Telegram, LinkedIn, Google)
+  openGraph: {
+    type: "website",
+    siteName: "HuntX · Cultural Section, IIT Patna",
+    title: SHARE_TITLE,
+    description: SHARE_DESC,
+    url: "/",
+    locale: "en_IN",
+    images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: "HuntX – Photography Treasure Hunt by the Cultural Section, IIT Patna" }],
+  },
+  twitter: { card: "summary_large_image", title: SHARE_TITLE, description: SHARE_DESC, images: ["/og-image.jpg"] },
   description: "Decode cryptic clues, reach the spot, verify GPS and capture the shot. The photography treasure hunt by the Cultural Section, IIT Patna.",
   applicationName: "HuntX",
   icons: { icon: "/favicon.png", apple: "/apple-touch-icon.png" },
