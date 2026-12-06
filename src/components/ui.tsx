@@ -258,7 +258,7 @@ export function Logo({ className, compact }: { className?: string; compact?: boo
   return (
     <span className={cn("inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-white", className)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/cultural-logo-160.png" alt="Cultural Section, IIT Patna" width={36} height={36} className="h-9 w-9 shrink-0 rounded-full ring-1 ring-white/20" />
+      <img src="/cultural-logo-72.webp" alt="Cultural Section, IIT Patna" width={36} height={36} decoding="async" className="h-9 w-9 shrink-0 rounded-full ring-1 ring-white/20" />
       <span className="flex flex-col leading-none">
         <span>
           Hunt<span className="text-neon">X</span>

@@ -16,7 +16,7 @@ export const GET = route(async () => {
       .select("team_id,location_verified_at,clues(order_index,title),teams!inner(event_id)")
       .eq("teams.event_id", event.id)
       .eq("status", "active"),
-    computeLeaderboard(db, event, settings),
+    computeLeaderboard(db, event, settings, { fresh: true }),
     db.from("team_live_locations").select("team_id,updated_at").eq("event_id", event.id),
     db.from("team_clues").select("team_id,teams!inner(event_id)").eq("teams.event_id", event.id),
   ]);

@@ -21,9 +21,9 @@ export const GET = route(async (req) => {
   const rows = await computeLeaderboard(db, event, settings);
   // Public view: hide internal anti-cheat details
   const safe = rows.map(({ flagged: _f, warning_count: _w, ...r }) => r);
-  return json({
-    event: { name: event.name, phase: eventPhase(event), ranking: settings.ranking },
-    rows: safe,
-    serverNow: Date.now(),
-  });
+  const body = { event: { name: event.name, phase: eventPhase(event), ranking: settings.ranking }, rows: safe, serverNow: Date.now() };
+  // Public leaderboard is identical for everyone (projector + spectators): short CDN cache.
+  return settings.public_leaderboard
+    ? json(body, 200, { "cache-control": "public, max-age=0, s-maxage=5, stale-while-revalidate=20" })
+    : json(body);
 });

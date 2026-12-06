@@ -6,5 +6,5 @@ export const dynamic = "force-dynamic";
 
 export const GET = route(async () => {
   const { db, event, settings } = await requireAdminEvent();
-  return json({ rows: await computeLeaderboard(db, event, settings), ranking: settings.ranking });
+  return json({ rows: await computeLeaderboard(db, event, settings, { fresh: true }), ranking: settings.ranking });
 });

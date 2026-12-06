@@ -15,7 +15,7 @@ export const GET = route(async (req) => {
 
   switch (type) {
     case "leaderboard": {
-      const rows = await computeLeaderboard(db, event, settings);
+      const rows = await computeLeaderboard(db, event, settings, { fresh: true });
       body = csv(
         rows.map((r) => ({ ...r, completion_minutes: r.completion_ms ? (r.completion_ms / 60000).toFixed(1) : "" })),
         ["rank", "name", "team_uid", "score", "completed", "penalties", "completion_minutes", "status", "flagged", "warning_count"],

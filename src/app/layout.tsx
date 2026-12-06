@@ -6,6 +6,7 @@ import "@fontsource-variable/space-grotesk";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 import { ToastProvider } from "@/components/toast";
+import { publicEnv } from "@/lib/env";
 
 // Never serve database reads from the Next.js Data Cache (see lib/supabase/admin.ts).
 export const fetchCache = "force-no-store";
@@ -45,6 +46,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
+      <head>
+        {/* Open the connection to Supabase (realtime, photos) while the page loads */}
+        {publicEnv.supabaseUrl.startsWith("https://") && <link rel="preconnect" href={publicEnv.supabaseUrl} crossOrigin="" />}
+        <link rel="preload" href="/cultural-logo-72.webp" as="image" type="image/webp" />
+      </head>
       <body className="min-h-dvh">
         <ToastProvider>{children}</ToastProvider>
       </body>

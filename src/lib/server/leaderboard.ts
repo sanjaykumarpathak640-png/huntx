@@ -3,7 +3,30 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EventSettings } from "@/lib/settings";
 import type { EventRow, LeaderboardRow, TeamRow } from "@/lib/types";
 
-export async function computeLeaderboard(
+/**
+ * Every team's phone asks for its rank, so with 100 phones the full ranking
+ * would be recomputed many times a second. Keep one copy per event for a few
+ * seconds per server instance (ranks may lag by up to LB_TTL_MS).
+ */
+const LB_TTL_MS = 4000;
+const lbCache = new Map<string, { at: number; rows: Promise<LeaderboardRow[]> }>();
+
+export function computeLeaderboard(
+  db: SupabaseClient,
+  event: EventRow,
+  settings: EventSettings,
+  opts: { fresh?: boolean } = {},
+): Promise<LeaderboardRow[]> {
+  const key = `${event.id}:${settings.ranking}`;
+  const hit = lbCache.get(key);
+  if (!opts.fresh && hit && Date.now() - hit.at < LB_TTL_MS) return hit.rows;
+  const rows = computeLeaderboardFresh(db, event, settings);
+  lbCache.set(key, { at: Date.now(), rows });
+  rows.catch(() => lbCache.delete(key));
+  return rows;
+}
+
+async function computeLeaderboardFresh(
   db: SupabaseClient,
   event: EventRow,
   settings: EventSettings,

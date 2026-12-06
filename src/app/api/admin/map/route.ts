@@ -40,7 +40,7 @@ export const GET = route(async (req) => {
       .select("team_id,location_verified_at,clues(order_index,title),teams!inner(event_id)")
       .eq("teams.event_id", event.id)
       .eq("status", "active"),
-    computeLeaderboard(db, event, settings),
+    computeLeaderboard(db, event, settings, { fresh: true }),
     db.from("team_live_locations").select("*").eq("event_id", event.id),
   ]);
   const lb = new Map(board.map((r) => [r.team_id, r]));
