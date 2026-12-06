@@ -1,9 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
 import { MapPin, Puzzle, Users } from "lucide-react";
 import { useServerNow } from "@/hooks/use-server-clock";
 import { Badge, statusTone } from "@/components/ui";
-import type { PublicEvent } from "@/lib/server/public-event";
+import { usePublicEvent } from "@/hooks/use-public-event";
 import { Radar } from "./backdrop";
 
 function split(ms: number) {
@@ -11,19 +10,26 @@ function split(ms: number) {
   return { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
 }
 
-export function LivePanel({ initial }: { initial: PublicEvent }) {
-  const [data, setData] = useState(initial);
-  const now = useServerNow(1000, initial.serverNow);
+export function LivePanel() {
+  const data = usePublicEvent();
+  const now = useServerNow(1000, data?.serverNow);
 
-  useEffect(() => {
-    const id = setInterval(async () => {
-      try {
-        const r = await fetch("/api/public/event", { cache: "no-store" });
-        setData(await r.json());
-      } catch {}
-    }, 20000);
-    return () => clearInterval(id);
-  }, []);
+  if (!data) {
+    return (
+      <div className="glass corner-frame p-6" aria-busy="true">
+        <div className="flex items-center justify-between">
+          <span className="hud-label">Mission status</span>
+          <span className="h-5 w-16 animate-pulse rounded-full bg-white/10" />
+        </div>
+        <div className="mt-6 h-14 w-56 animate-pulse rounded-lg bg-white/10" />
+        <div className="mt-6 grid grid-cols-3 gap-2 border-t border-white/5 pt-4">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="mx-auto h-10 w-14 animate-pulse rounded bg-white/10" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   const ev = data.event;
   if (!ev) {

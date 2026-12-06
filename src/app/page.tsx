@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { ArrowRight, Camera, Crosshair, Eye, KeyRound, Lock, MapPinned, Puzzle, ShieldCheck, Trophy, Unlock } from "lucide-react";
-import { getPublicEvent } from "@/lib/server/public-event";
 import { MapBackdrop } from "@/components/landing/backdrop";
 import { LivePanel } from "@/components/landing/live-panel";
+import { EventDescription, EventRules, EventVenue } from "@/components/landing/event-text";
 import { Logo } from "@/components/ui";
 
-export const dynamic = "force-dynamic";
+// Static page served from the CDN; live event data loads on the client.
 
 const STEPS = [
   { icon: Puzzle, title: "Decode", body: "Each clue is a riddle — sometimes in English, sometimes in Hindi. Crack it as a team." },
@@ -25,11 +25,7 @@ const DEFAULT_RULES = [
   "Respect campus rules. Do not enter restricted labs, hostels or rooftops.",
 ];
 
-export default async function Home() {
-  const pub = await getPublicEvent();
-  const ev = pub.event;
-  const rules = ev?.rules?.length ? ev.rules : DEFAULT_RULES;
-
+export default function Home() {
   return (
     <main className="relative min-h-dvh overflow-x-hidden">
       {/* NAV */}
@@ -79,8 +75,7 @@ export default async function Home() {
               <span className="text-gradient">Take the shot.</span>
             </h1>
             <p className="mt-6 max-w-xl text-base leading-relaxed text-slate-400 sm:text-lg">
-              {ev?.description ||
-                "HuntX turns the Bihta campus into a live game board. Cryptic clues, GPS-verified checkpoints and camera-only submissions — tracked in real time by the organisers."}
+              <EventDescription />
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link href="/join?tab=register" className="inline-flex h-12 items-center gap-2 rounded-xl bg-neon px-6 font-semibold text-ink-950 shadow-neon transition hover:bg-neon-glow">
@@ -104,12 +99,12 @@ export default async function Home() {
               </div>
               <div>
                 <dt className="text-slate-600">VENUE</dt>
-                <dd className="truncate text-cyan">{ev?.venue ?? "Bihta Campus"}</dd>
+                <dd className="truncate text-cyan"><EventVenue /></dd>
               </div>
             </dl>
           </div>
           <div className="animate-rise [animation-delay:120ms]">
-            <LivePanel initial={pub} />
+            <LivePanel />
           </div>
         </div>
         {/* ticker */}
@@ -154,14 +149,7 @@ export default async function Home() {
           <div className="glass p-7">
             <p className="hud-label">Field manual</p>
             <h2 className="mt-2 font-display text-2xl font-bold text-white">Rules of the hunt</h2>
-            <ul className="mt-6 space-y-3">
-              {rules.map((r, i) => (
-                <li key={i} className="flex gap-3 text-sm text-slate-300">
-                  <span className="mt-0.5 font-mono text-xs text-neon">{String(i + 1).padStart(2, "0")}</span>
-                  {r}
-                </li>
-              ))}
-            </ul>
+            <EventRules fallback={DEFAULT_RULES} />
           </div>
           <div className="glass p-7">
             <p className="hud-label">Fair play, transparently</p>

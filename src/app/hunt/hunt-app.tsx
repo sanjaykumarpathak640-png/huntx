@@ -44,11 +44,11 @@ import type { MediaKind, TeamState } from "@/lib/types";
 
 const DIFF_TONE = { easy: "neon", medium: "cyan", hard: "amber", insane: "danger" } as const;
 
-export function HuntApp() {
+export function HuntApp({ initialState = null }: { initialState?: TeamState | null }) {
   const router = useRouter();
   const toast = useToast();
   const online = useOnline();
-  const [state, setState] = useState<TeamState | null>(null);
+  const [state, setState] = useState<TeamState | null>(initialState);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rt, setRt] = useState<"connecting" | "live" | "off">("connecting");
   const [warning, setWarning] = useState<{ count: number; threshold: number; locked?: boolean } | null>(null);
@@ -83,8 +83,13 @@ export function HuntApp() {
     }
   }, [router]);
 
-  // initial load
+  // initial load (skipped when the server already sent the state with the page)
+  const hadInitial = useRef(Boolean(initialState));
   useEffect(() => {
+    if (hadInitial.current) {
+      hadInitial.current = false;
+      return;
+    }
     load();
   }, [load]);
 
