@@ -3,7 +3,7 @@ import { HttpError, clientIp, json, parseBody, route } from "@/lib/server/http";
 import { checkLimit, rateLimit, recordFailure } from "@/lib/server/rate-limit";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { teamEmail } from "@/lib/server/codes";
-import { normaliseCode, signInAsEmail } from "@/lib/server/session";
+import { normaliseCode, signInTeam } from "@/lib/server/session";
 import { OLD_EVENT_MESSAGE, getSessionUser, isCurrentEventTeam } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +36,6 @@ export const POST = route(async (req) => {
 
   // Already signed in as this team on this phone? Skip a new sign-in.
   const current = await getSessionUser().catch(() => null);
-  if (current?.id !== team.auth_user_id) await signInAsEmail(teamEmail(team.username));
+  if (current?.id !== team.auth_user_id) await signInTeam(teamEmail(team.username), team.auth_user_id);
   return json({ ok: true, team: team.name, redirect: "/hunt" });
 });

@@ -1,8 +1,9 @@
+import { teamPassword } from "@/lib/server/session";
 import { z } from "zod";
 import { HttpError, json, parseBody, route } from "@/lib/server/http";
 import { requireAdminEvent } from "@/lib/server/admin-helpers";
 import { computeLeaderboard } from "@/lib/server/leaderboard";
-import { availableUsername, randomPassword, slugUsername, teamEmail, uniqueTeamCodes } from "@/lib/server/codes";
+import { availableUsername, slugUsername, teamEmail, uniqueTeamCodes } from "@/lib/server/codes";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,7 @@ export const POST = route(async (req) => {
   if (dupName?.length) throw new HttpError(409, "Team name already exists.");
 
   const username = await availableUsername(db, slugUsername(body.name));
-  const password = randomPassword() + randomPassword(); // internal only; teams log in with their code
+  const password = teamPassword(teamEmail(username)); // internal only; teams log in with their code
 
   const { data: created, error: authErr } = await db.auth.admin.createUser({
     email: teamEmail(username),

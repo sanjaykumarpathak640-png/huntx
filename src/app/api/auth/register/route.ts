@@ -4,9 +4,9 @@ import { rateLimit } from "@/lib/server/rate-limit";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { loadCurrentEvent } from "@/lib/server/auth";
 import { eventPhase } from "@/lib/event-time";
-import { availableUsername, randomPassword, slugUsername, teamEmail, uniqueTeamCodes } from "@/lib/server/codes";
+import { availableUsername, slugUsername, teamEmail, uniqueTeamCodes } from "@/lib/server/codes";
 import { notify } from "@/lib/server/notify";
-import { signInAsEmail } from "@/lib/server/session";
+import { signInTeam, teamPassword } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +57,7 @@ export const POST = route(async (req) => {
   // Random internal password — never shown; teams log in with their code.
   const { data: created, error: authErr } = await db.auth.admin.createUser({
     email,
-    password: randomPassword() + randomPassword(),
+    password: teamPassword(email),
     email_confirm: true,
     user_metadata: { team_name: body.teamName, kind: "team" },
   });
@@ -107,7 +107,7 @@ export const POST = route(async (req) => {
   // still show the code: the phone signs in with it when they tap "Go to hunt".
   let signedIn = true;
   try {
-    await signInAsEmail(email);
+    await signInTeam(email, created.user.id);
   } catch (e) {
     console.error("[register] sign-in after create", e);
     signedIn = false;
