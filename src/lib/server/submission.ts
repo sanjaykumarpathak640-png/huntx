@@ -27,7 +27,8 @@ export async function checkEligibility(ctx: TeamContext, clueId: string, kind: M
   const sync = await syncTeamProgress(db, team, event, settings);
   const clue = sync.clues.find((c) => c.id === clueId);
   if (!clue) throw new HttpError(404, "Clue not available.");
-  if (!requiredKinds(clue).includes(kind)) {
+  // One-photo mode: the team sends a photo OR a short video — just one upload.
+  if (!settings.one_photo_mode && !requiredKinds(clue).includes(kind)) {
     throw new HttpError(400, kind === "video" ? "This task needs a photo, not a video." : "This task needs a video, not a photo.");
   }
   const progress = sync.progress.find((p) => p.clue_id === clueId);
@@ -41,6 +42,17 @@ export async function checkEligibility(ctx: TeamContext, clueId: string, kind: M
     .eq("media_kind", kind)
     .order("created_at", { ascending: false });
   const latest = ((prevData ?? []) as SubmissionRow[])[0];
+  if (settings.one_photo_mode) {
+    const { data: existing } = await db
+      .from("photo_submissions")
+      .select("id,status")
+      .eq("team_id", team.id)
+      .eq("clue_id", clueId)
+      .in("status", LIVE_STATUSES as unknown as string[]);
+    if (existing?.length && latest?.status !== "retake_requested") {
+      throw new HttpError(409, "Your team has already uploaded — your game is complete.");
+    }
+  }
   if (latest && (LIVE_STATUSES as readonly string[]).includes(latest.status)) {
     throw new HttpError(409, `A ${kind} for this clue is already submitted.`);
   }
@@ -103,7 +115,9 @@ export async function afterSubmission(
   });
 
   // One-photo mode: the upload itself ends the clue (and so the team's game).
-  if (isActive && (clue.unlock_rule === "on_submission" || settings.one_photo_mode)) {
+  if (isActive && settings.one_photo_mode) {
+    await completeActiveClue(db, team, event, settings, progress.id, { clueNumber: clue.order_index });
+  } else if (isActive && clue.unlock_rule === "on_submission") {
     const have = await liveKinds(ctx, clue.id);
     if (requiredKinds(clue).every((k) => have.has(k))) {
       await completeActiveClue(db, team, event, settings, progress.id, { clueNumber: clue.order_index });

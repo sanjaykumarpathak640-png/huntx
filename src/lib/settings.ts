@@ -61,7 +61,7 @@ export const DEFAULT_SETTINGS = {
    * photo and their game is over. No location step for participants (live
    * location still goes to the organisers if live tracking is on).
    */
-  one_photo_mode: false,
+  one_photo_mode: true,
 };
 
 export type EventSettings = typeof DEFAULT_SETTINGS;
@@ -152,7 +152,8 @@ export function deepMerge<T>(base: T, patch: unknown): T {
 
 export function resolveSettings(stored: unknown): EventSettings {
   const s = deepMerge(DEFAULT_SETTINGS, isObj(stored) ? stored : {});
-  // One-photo mode: participants never verify their location.
+  // One-photo mode keeps the participant screen simple: no location step.
+  // (Press-and-hold clue protection still follows its own setting.)
   if (s.one_photo_mode) return { ...s, gps: { ...s.gps, require_before_photo: false } };
   return s;
 }

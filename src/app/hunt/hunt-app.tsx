@@ -671,6 +671,37 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
               </Card>
               )}
 
+              {config.one_photo_mode ? (
+                <Card className="border-neon/20">
+                  <CardHeader
+                    title="Send your photo or video"
+                    subtitle={`Shoot it live with the HuntX camera — a photo, or a short video (max ${config.max_video_seconds}s). Only ONE upload: sending it ends your game.`}
+                    icon={<Camera className="h-4 w-4" />}
+                  />
+                  {(() => {
+                    const sent = (["photo", "video"] as const).map((k) => current.media[k]).find((m) => m && ["pending", "approved", "flagged"].includes(m.status));
+                    const retake = (["photo", "video"] as const).find((k) => current.media[k]?.status === "retake_requested");
+                    const blocked = !huntActive || team.submissions_locked || !online || (Boolean(sent) && !retake);
+                    const open = (kind: MediaKind) =>
+                      setCamera({ id: current.clue.id, number: current.clue.number, title: current.clue.title, verified: true, kind });
+                    return (
+                      <div className="grid gap-2">
+                        {retake && current.media[retake]?.comment && (
+                          <p className="text-xs text-slate-400">Organiser: “{current.media[retake]!.comment}”</p>
+                        )}
+                        <Button variant="primary" size="lg" className="w-full" disabled={blocked} onClick={() => open("photo")}>
+                          <Camera className="h-5 w-5" /> {retake ? "Retake photo" : "Take photo"}
+                        </Button>
+                        <Button variant="outline" size="lg" className="w-full" disabled={blocked} onClick={() => open("video")}>
+                          <Video className="h-5 w-5" /> Record short video
+                        </Button>
+                        {sent && !retake && <p className="text-center text-xs text-neon">Uploaded ✓</p>}
+                      </div>
+                    );
+                  })()}
+                </Card>
+              ) : (
+              <>
               {kinds.map((k, i) => {
                 const sub = current.media[k];
                 const isVid = k === "video";
@@ -712,6 +743,9 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                   </Card>
                 );
               })}
+
+              </>
+              )}
 
               {current.awaiting === "approval" && (
                 <Card className="border-violet-400/30 text-sm text-violet-200">⏳ Waiting for organiser approval to unlock the next clue.</Card>
@@ -758,6 +792,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
         )}
 
         <section className="grid gap-4 lg:grid-cols-2">
+          {!config.one_photo_mode && (
           <Card>
             <CardHeader title="Submission history" icon={<Camera className="h-4 w-4" />} />
             {state.history.length === 0 ? (
@@ -779,7 +814,8 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
               </ul>
             )}
           </Card>
-          <Card>
+          )}
+          <Card className={config.one_photo_mode ? "lg:col-span-2" : undefined}>
             <CardHeader title="Rules & privacy" icon={<BookOpen className="h-4 w-4" />} />
             <ul className="space-y-2 text-sm text-slate-400">
               {(state.event.rules.length ? state.event.rules : ["Follow organiser instructions at all times."]).map((r, i) => (
