@@ -3,10 +3,10 @@ import Link from "next/link";
 import { Camera } from "lucide-react";
 import { Badge, Spinner, statusTone } from "@/components/ui";
 import { useAdminData } from "@/components/admin/admin-context";
-import { fmtTime } from "@/lib/utils";
+import { fmtTime, humanDuration } from "@/lib/utils";
 import type { SubmissionRow } from "@/lib/types";
 
-type Sub = SubmissionRow & { url: string | null; thumb_url?: string | null; clues: { order_index: number; title: string } | null };
+type Sub = SubmissionRow & { url: string | null; thumb_url?: string | null; started_at?: string | null; time_taken_ms?: number | null; clues: { order_index: number; title: string } | null };
 
 /** The team's uploaded photo(s) / video(s), shown on its admin page. */
 export function TeamPhotos({ teamId }: { teamId: string }) {
@@ -33,6 +33,14 @@ export function TeamPhotos({ teamId }: { teamId: string }) {
             </a>
           ) : (
             <div className="grid h-40 place-items-center text-xs text-slate-500">File unavailable</div>
+          )}
+          {s.time_taken_ms != null && (
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/5 bg-neon/5 px-3 py-2">
+              <span className="font-mono text-base font-bold text-neon">⏱ {humanDuration(s.time_taken_ms)}</span>
+              <span className="text-[11px] text-slate-400">
+                {fmtTime(s.started_at ?? null)} → {fmtTime(s.created_at)}
+              </span>
+            </div>
           )}
           <figcaption className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-slate-400">
             <span>

@@ -24,8 +24,7 @@ import {
   Users,
   Video,
   WifiOff,
-  X,
-} from "lucide-react";
+  X, Timer } from "lucide-react";
 import { Badge, Button, Card, CardHeader, Logo, Modal, Spinner, Stat, Switch, statusTone } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { ProgressTrack } from "@/components/hunt/progress-track";
@@ -45,7 +44,7 @@ import dynamic from "next/dynamic";
 // clue viewer only when the organisers turned protection on.
 const CameraCapture = dynamic(() => import("@/components/hunt/camera-capture").then((m) => m.CameraCapture), { ssr: false });
 const ProtectedClue = dynamic(() => import("@/components/hunt/protected-clue").then((m) => m.ProtectedClue), { ssr: false });
-import { api, cn, fmtTime, formatDays, formatDuration, timeAgo } from "@/lib/utils";
+import { api, cn, fmtTime, formatDays, formatDuration, timeAgo, humanDuration } from "@/lib/utils";
 import type { MediaKind, TeamState } from "@/lib/types";
 
 const DIFF_TONE = { easy: "neon", medium: "cyan", hard: "amber", insane: "danger" } as const;
@@ -496,6 +495,11 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
           <Card className="border-neon/30 text-center">
             <CheckCircle2 className="mx-auto h-12 w-12 text-neon" />
             <h2 className="mt-3 font-display text-2xl font-bold text-white">Photo submitted — your game is complete!</h2>
+            {state.timing?.started_at && state.timing.submitted_at && (
+              <p className="mt-3 font-mono text-lg text-neon">
+                Your time: {humanDuration(Date.parse(state.timing.submitted_at) - Date.parse(state.timing.started_at))}
+              </p>
+            )}
             <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
               The organisers have received your photo. Thanks for playing! You can close this page.
             </p>
@@ -605,6 +609,24 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                 </button>
               )}
                 </>
+              )}
+
+              {config.one_photo_mode && state.timing?.started_at && (
+                <Ticking
+                  render={(n) => (
+                    <div className="mt-5 flex items-center justify-between rounded-xl border border-neon/30 bg-neon/5 px-4 py-3">
+                      <span className="flex items-center gap-2 text-xs text-slate-300">
+                        <Timer className="h-4 w-4 text-neon" /> Your time
+                      </span>
+                      <span className="font-mono text-2xl font-bold tabular-nums text-neon">
+                        {formatDuration(
+                          (state.timing?.submitted_at ? Date.parse(state.timing.submitted_at) : n) - Date.parse(state.timing!.started_at!),
+                          { hours: true },
+                        )}
+                      </span>
+                    </div>
+                  )}
+                />
               )}
 
               {current.deadline_at && phase === "live" && (

@@ -223,6 +223,15 @@ export async function buildTeamState(ctx: TeamContext, opts: { fresh?: boolean }
     announcements: annRes.data ?? [],
     finished: sync.finished,
     waiting_for_clue: settings.one_photo_mode && !sync.finished && sync.clues.length === 0,
+    timing: settings.one_photo_mode ? ownClueTiming(sync.clues, sync.progress) : undefined,
   };
   return state;
+}
+
+/** Stopwatch for one-photo mode: from the moment the team's clue appeared to its upload. */
+function ownClueTiming(clues: { id: string }[], progress: { clue_id: string; unlocked_at: string; submitted_at: string | null; status: string }[]) {
+  const mine = progress
+    .filter((p) => clues.some((c) => c.id === p.clue_id) && p.status !== "locked")
+    .sort((a, b) => Date.parse(b.unlocked_at) - Date.parse(a.unlocked_at))[0];
+  return { started_at: mine?.unlocked_at ?? null, submitted_at: mine?.submitted_at ?? null };
 }

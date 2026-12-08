@@ -22,12 +22,25 @@ export const GET = route(async (req) => {
   const rows = data ?? [];
   const paths = rows.map((r) => r.storage_path as string);
   const thumbs = rows.filter((r) => (r.media_kind ?? "photo") === "photo").map((r) => thumbPath(r.storage_path));
-  const urlFor = paths.length ? await signedUrls(db, "submissions", [...paths, ...thumbs]) : new Map<string, string | null>();
+  const teamIds = [...new Set(rows.map((r) => r.team_id as string))];
+  const [urlFor, { data: prog }] = await Promise.all([
+    paths.length ? signedUrls(db, "submissions", [...paths, ...thumbs]) : Promise.resolve(new Map<string, string | null>()),
+    teamIds.length
+      ? db.from("team_progress").select("team_id,clue_id,unlocked_at").in("team_id", teamIds)
+      : Promise.resolve({ data: [] as { team_id: string; clue_id: string; unlocked_at: string }[] }),
+  ]);
+  // When the clue appeared for the team → how long they took to upload this.
+  const startedAt = new Map((prog ?? []).map((p) => [`${p.team_id}|${p.clue_id}`, p.unlocked_at as string]));
   return json({
-    submissions: rows.map((r) => ({
-      ...r,
-      url: urlFor.get(r.storage_path) ?? null,
-      thumb_url: urlFor.get(thumbPath(r.storage_path)) ?? null,
-    })),
+    submissions: rows.map((r) => {
+      const started = startedAt.get(`${r.team_id}|${r.clue_id}`) ?? null;
+      return {
+        ...r,
+        url: urlFor.get(r.storage_path) ?? null,
+        thumb_url: urlFor.get(thumbPath(r.storage_path)) ?? null,
+        started_at: started,
+        time_taken_ms: started ? Math.max(0, Date.parse(r.created_at) - Date.parse(started)) : null,
+      };
+    }),
   });
 });

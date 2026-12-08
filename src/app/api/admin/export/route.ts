@@ -34,20 +34,30 @@ export const GET = route(async (req) => {
       break;
     }
     case "submissions": {
-      const { data } = await db
-        .from("photo_submissions")
-        .select("*,teams!inner(name,team_uid,event_id),clues(order_index,title)")
-        .eq("teams.event_id", event.id)
-        .order("created_at");
+      const [{ data }, { data: prog }] = await Promise.all([
+        db
+          .from("photo_submissions")
+          .select("*,teams!inner(name,team_uid,event_id),clues(order_index,title)")
+          .eq("teams.event_id", event.id)
+          .order("created_at"),
+        db.from("team_progress").select("team_id,clue_id,unlocked_at,teams!inner(event_id)").eq("teams.event_id", event.id),
+      ]);
+      const startedAt = new Map((prog ?? []).map((p) => [`${p.team_id}|${p.clue_id}`, p.unlocked_at as string]));
       body = csv(
-        (data ?? []).map((s) => ({
-          ...s,
-          team: s.teams?.name,
-          team_uid: s.teams?.team_uid,
-          clue_number: s.clues?.order_index,
-          clue_title: s.clues?.title,
-        })),
-        ["id", "team", "team_uid", "clue_number", "clue_title", "status", "source", "captured_at", "created_at", "is_late", "location_verified", "lat", "lng", "accuracy", "flag_reasons", "points_awarded", "admin_comment", "reviewed_at", "storage_path"],
+        (data ?? []).map((s) => {
+          const started = startedAt.get(`${s.team_id}|${s.clue_id}`);
+          const ms = started ? Date.parse(s.created_at) - Date.parse(started) : null;
+          return {
+            ...s,
+            team: s.teams?.name,
+            team_uid: s.teams?.team_uid,
+            clue_number: s.clues?.order_index,
+            clue_title: s.clues?.title,
+            clue_appeared_at: started ?? "",
+            time_taken_minutes: ms != null && ms >= 0 ? (ms / 60000).toFixed(2) : "",
+          };
+        }),
+        ["id", "team", "team_uid", "clue_number", "clue_title", "status", "media_kind", "clue_appeared_at", "created_at", "time_taken_minutes", "source", "captured_at", "is_late", "location_verified", "lat", "lng", "accuracy", "flag_reasons", "points_awarded", "admin_comment", "reviewed_at", "storage_path"],
       );
       break;
     }

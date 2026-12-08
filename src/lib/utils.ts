@@ -15,6 +15,18 @@ export function formatDuration(ms: number, opts: { hours?: boolean } = {}): stri
   return `${pad(m)}:${pad(sec)}`;
 }
 
+/** "12 min 05 sec", "1 hr 02 min 05 sec" — how long a team took. */
+export function humanDuration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (h > 0) return `${h} hr ${pad(m)} min ${pad(sec)} sec`;
+  if (m > 0) return `${m} min ${pad(sec)} sec`;
+  return `${sec} sec`;
+}
+
 export function formatDays(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   const d = Math.floor(s / 86400);

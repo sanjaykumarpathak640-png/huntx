@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { HttpError, json, parseBody, route } from "@/lib/server/http";
 import { requireAdminEvent } from "@/lib/server/admin-helpers";
+import { syncTeamProgress } from "@/lib/server/progress";
+import { clearCaches } from "@/lib/server/cache";
+import type { TeamRow } from "@/lib/types";
 import { replaceTeamClues } from "@/lib/server/team-clues";
 import { signedUrls } from "@/lib/server/signed-urls";
 import { notify } from "@/lib/server/notify";
@@ -15,7 +18,7 @@ type Ctx = { params: { id: string } };
  * place. Location fields are filled with the campus centre and never used.
  */
 async function load(db: Awaited<ReturnType<typeof requireAdminEvent>>["db"], eventId: string, teamId: string) {
-  const { data: team } = await db.from("teams").select("id,name,status").eq("id", teamId).eq("event_id", eventId).maybeSingle();
+  const { data: team } = await db.from("teams").select("*").eq("id", teamId).eq("event_id", eventId).maybeSingle();
   if (!team) throw new HttpError(404, "Team not found.");
   const { data: assigned } = await db.from("team_clues").select("clue_id").eq("team_id", team.id).order("position");
   let clue = null;
@@ -49,7 +52,7 @@ const schema = z.object({
 });
 
 export const PUT = route<Ctx>(async (req, { params }) => {
-  const { db, event } = await requireAdminEvent("organiser");
+  const { db, event, settings } = await requireAdminEvent("organiser");
   const body = await parseBody(req, schema);
   const r = await load(db, event.id, params.id);
   const fields = {
@@ -95,6 +98,11 @@ export const PUT = route<Ctx>(async (req, { params }) => {
     if (error || !created) throw new HttpError(500, "Could not create the clue.");
     clueId = created.id;
     await replaceTeamClues(db, event.id, r.team.id, [clueId]);
+  }
+  // An approved team gets the new clue at once (its timer starts now).
+  if (r.team.status === "active") {
+    clearCaches(); // the new/edited clue must be visible to the unlock below
+    await syncTeamProgress(db, r.team as TeamRow, event, settings).catch((e) => console.error("[own-clue] unlock", e));
   }
   await notify(db, {
     event_id: event.id,

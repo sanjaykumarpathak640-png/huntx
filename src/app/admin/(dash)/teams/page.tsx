@@ -7,13 +7,14 @@ import { useToast } from "@/components/toast";
 import { useAdmin, useAdminData } from "@/components/admin/admin-context";
 import { OwnClueModal } from "@/components/admin/own-clue-modal";
 import { TeamPhotos } from "@/components/admin/team-photos";
-import { api, cn, fmtTime } from "@/lib/utils";
+import { api, cn, fmtTime, humanDuration } from "@/lib/utils";
 import { publicEnv } from "@/lib/env";
 import type { TeamRow } from "@/lib/types";
 
 type TeamListRow = TeamRow & {
   members: { name: string; email: string | null; phone?: string | null; is_leader: boolean }[];
   clue_count?: number;
+  time_taken_ms?: number | null;
   score: number;
   rank: number | null;
   completed: number;
@@ -198,6 +199,7 @@ export default function TeamsPage() {
                       <Badge tone={statusTone[t.status]}>{t.status}</Badge>
                       {t.flagged && <Badge tone="danger">flagged</Badge>}
                       {t.submissions_locked && <Badge tone="amber">locked</Badge>}
+                      {t.time_taken_ms != null && <Badge tone="neon">⏱ {humanDuration(t.time_taken_ms)}</Badge>}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-slate-300">

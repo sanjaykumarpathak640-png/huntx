@@ -211,6 +211,8 @@ export interface TeamState {
   finished: boolean;
   /** one-photo mode: the organisers haven't set this team's clue yet */
   waiting_for_clue?: boolean;
+  /** one-photo mode: when the team's clue appeared (stopwatch start) and when they uploaded */
+  timing?: { started_at: string | null; submitted_at: string | null };
 }
 
 export interface LeaderboardRow {

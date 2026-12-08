@@ -5,12 +5,14 @@ import { Badge, Button, Card, Empty, Field, Input, Modal, Spinner, Textarea, sta
 import { HuntMap } from "@/components/map";
 import { useToast } from "@/components/toast";
 import { useAdmin, useAdminData } from "@/components/admin/admin-context";
-import { api, cn, fmtTime } from "@/lib/utils";
+import { api, cn, fmtTime, humanDuration } from "@/lib/utils";
 import type { SubmissionRow } from "@/lib/types";
 
 type Sub = SubmissionRow & {
   url: string | null;
   thumb_url?: string | null;
+  started_at?: string | null;
+  time_taken_ms?: number | null;
   reviewed_at: string | null;
   teams: { id: string; name: string; team_uid: string };
   clues: { order_index: number; title: string; points: number; radius_m: number; capture_mode?: string } | null;
@@ -88,7 +90,13 @@ export default function SubmissionsPage() {
                 <p className="truncate text-xs text-slate-500">Clue {s.clues?.order_index} · {s.clues?.title}</p>
                 <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
                   <span>{fmtTime(s.created_at)}</span>
-                  {s.location_verified ? <span className="text-neon">GPS ✓</span> : <span className="text-amber">GPS ✗</span>}
+                  {s.time_taken_ms != null ? (
+                    <span className="font-mono text-neon">⏱ {humanDuration(s.time_taken_ms)}</span>
+                  ) : s.location_verified ? (
+                    <span className="text-neon">GPS ✓</span>
+                  ) : (
+                    <span className="text-amber">GPS ✗</span>
+                  )}
                 </div>
               </div>
             </button>
@@ -127,6 +135,8 @@ function ReviewModal({ sub, onClose, onDone }: { sub: Sub; onClose: () => void; 
   const rows: [string, React.ReactNode][] = [
     ["Team", `${sub.teams.name} (${sub.teams.team_uid})`],
     ["Clue", `#${sub.clues?.order_index} · ${sub.clues?.title}`],
+    ["Time taken", sub.time_taken_ms != null ? <span className="font-mono font-semibold text-neon">{humanDuration(sub.time_taken_ms)}</span> : "—"],
+    ["Clue appeared", fmtTime(sub.started_at ?? null)],
     ["Captured (device)", fmtTime(sub.captured_at)],
     ["Submitted (server)", fmtTime(sub.created_at)],
     ["Type", sub.media_kind === "video" ? `Video${sub.duration_s ? ` · ${Math.round(sub.duration_s)} s` : ""}` : "Photo"],

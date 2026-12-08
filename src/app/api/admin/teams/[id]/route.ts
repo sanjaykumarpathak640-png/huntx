@@ -76,6 +76,9 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
     case "approve":
       if (team.status !== "pending") throw new HttpError(409, "This team is not waiting for approval.");
       await set({ status: "active" });
+      // Give the team its clue right now, so its timer starts at approval
+      // (not whenever a phone next happens to check in).
+      await syncTeamProgress(db, { ...team, status: "active" }, event, settings).catch((e) => console.error("[approve] unlock", e));
       await notify(db, {
         event_id: event.id,
         team,
