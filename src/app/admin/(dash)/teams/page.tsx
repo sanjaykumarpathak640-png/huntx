@@ -1,10 +1,12 @@
 "use client";
 import { useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { ArrowDown, ArrowUp, Ban, Check, Copy, Download, Eye, EyeOff, KeyRound, Lock, MinusCircle, PlusCircle, Puzzle, QrCode, RotateCcw, Search, ShieldOff, Shuffle, Unlock, UserPlus, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, Check, FileText, Copy, Download, Eye, EyeOff, KeyRound, Lock, MinusCircle, PlusCircle, Puzzle, QrCode, RotateCcw, Search, ShieldOff, Shuffle, Unlock, UserPlus, Users, X } from "lucide-react";
 import { Badge, Button, Card, Empty, Field, Input, Modal, Spinner, statusTone } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { useAdmin, useAdminData } from "@/components/admin/admin-context";
+import { OwnClueModal } from "@/components/admin/own-clue-modal";
+import { TeamPhotos } from "@/components/admin/team-photos";
 import { api, cn, fmtTime } from "@/lib/utils";
 import { publicEnv } from "@/lib/env";
 import type { TeamRow } from "@/lib/types";
@@ -27,8 +29,10 @@ const joinUrl = (code: string) => `${typeof window !== "undefined" ? window.loca
 
 export default function TeamsPage() {
   const toast = useToast();
-  const { can } = useAdmin();
+  const { can, settings } = useAdmin();
+  const onePhoto = Boolean(settings?.one_photo_mode);
   const { data, loading, reload } = useAdminData<{ teams: TeamListRow[] }>("/api/admin/teams");
+  const [clueFor, setClueFor] = useState<{ id: string; name: string } | null>(null);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "pending" | "active" | "flagged" | "finished" | "disqualified">("all");
   const [assigning, setAssigning] = useState(false);
@@ -73,7 +77,7 @@ export default function TeamsPage() {
           <h1 className="mt-1 font-display text-2xl font-bold text-white">Teams</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          {can("organiser") && (
+          {can("organiser") && !onePhoto && (
             <Button onClick={() => setAssigning(true)}>
               <Puzzle className="h-4 w-4" /> Assign clues
             </Button>
@@ -220,7 +224,17 @@ export default function TeamsPage() {
                       <Button size="sm" variant="ghost" onClick={() => setQr(t)} aria-label="QR code">
                         <QrCode className="h-4 w-4" />
                       </Button>
-                      {can("organiser") && (
+                      {can("organiser") && onePhoto && (
+                        <Button
+                          size="sm"
+                          variant={t.clue_count ? "outline" : "primary"}
+                          onClick={() => setClueFor({ id: t.id, name: t.name })}
+                          title="Write this team's clue"
+                        >
+                          <FileText className="h-4 w-4" /> {t.clue_count ? "Edit clue" : "Set clue"}
+                        </Button>
+                      )}
+                      {can("organiser") && !onePhoto && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -276,6 +290,7 @@ export default function TeamsPage() {
           </div>
         )}
       </Modal>
+      {clueFor && <OwnClueModal team={clueFor} onClose={() => setClueFor(null)} onSaved={reload} />}
       {detail && (
         <TeamDetail
           initialTab={detailTab}
@@ -441,6 +456,11 @@ function TeamDetail({
               </li>
             ))}
           </ul>
+
+          <div>
+            <p className="mb-2 hud-label">Uploaded photo</p>
+            <TeamPhotos teamId={t.id} />
+          </div>
 
           {org && t.status === "pending" && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber/40 bg-amber/10 p-3 text-sm text-amber">

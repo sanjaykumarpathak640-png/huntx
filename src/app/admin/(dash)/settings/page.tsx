@@ -208,6 +208,14 @@ export default function SettingsPage() {
                 </Field>
               </div>
               <div className="mt-4 space-y-3 border-t border-white/5 pt-4">
+                <div className="rounded-xl border border-neon/30 bg-neon/5 p-3">
+                  <Switch
+                    checked={s.one_photo_mode}
+                    onChange={(v) => up("one_photo_mode", v)}
+                    label="One clue per team · one photo ends the game"
+                    description="Write each team's own clue in Teams → Set clue. The team reads it, the timer runs, they upload ONE photo and their game is over. Participants get no location step; their live location still reaches you if live tracking is on."
+                  />
+                </div>
                 <Switch checked={s.registration_open} onChange={(v) => up("registration_open", v)} label="Open team self-registration" description="Off = only admin-created team accounts." />
                 <Switch
                   checked={s.require_approval}
@@ -231,7 +239,13 @@ export default function SettingsPage() {
                 <Field label="Location retention (h)"><Input type="number" value={s.gps.retention_hours} onChange={(e) => sub("gps", { retention_hours: num(e.target.value) })} /></Field>
               </div>
               <div className="mt-4 space-y-3 border-t border-white/5 pt-4">
-                <Switch checked={s.gps.require_before_photo} onChange={(v) => sub("gps", { require_before_photo: v })} label="Require GPS verification before photo" />
+                <Switch
+                  checked={s.gps.require_before_photo}
+                  onChange={(v) => sub("gps", { require_before_photo: v })}
+                  label="Require GPS verification before photo"
+                  description={s.one_photo_mode ? "Off in one-photo mode: participants never verify location." : undefined}
+                  disabled={s.one_photo_mode}
+                />
                 <Switch checked={s.gps.share_last_location} onChange={(v) => sub("gps", { share_last_location: v })} label="Show last verified location on live map" description="Turn off for privacy mode." />
                 <Switch
                   checked={s.gps.live_tracking}

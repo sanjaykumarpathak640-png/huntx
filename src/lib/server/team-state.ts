@@ -182,6 +182,7 @@ export async function buildTeamState(ctx: TeamContext, opts: { fresh?: boolean }
       max_video_mb: settings.photo.max_video_mb,
       live_tracking: settings.gps.live_tracking,
       live_interval_seconds: settings.gps.live_interval_seconds,
+      one_photo_mode: settings.one_photo_mode,
       protection: {
         enabled: settings.protection.enabled,
         reveal_seconds: settings.protection.reveal_seconds,
@@ -221,6 +222,7 @@ export async function buildTeamState(ctx: TeamContext, opts: { fresh?: boolean }
     })),
     announcements: annRes.data ?? [],
     finished: sync.finished,
+    waiting_for_clue: settings.one_photo_mode && !sync.finished && sync.clues.length === 0,
   };
   return state;
 }

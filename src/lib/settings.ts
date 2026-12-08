@@ -55,6 +55,13 @@ export const DEFAULT_SETTINGS = {
     burn_on_leave: true, // leaving the page / screenshot keys while the clue is open makes it vanish
   },
   sound_alerts: true,
+  /**
+   * One clue per team: each team plays ONLY the clue the organisers wrote for
+   * it (Teams → Clue). The team reads it, the timer runs, they upload ONE
+   * photo and their game is over. No location step for participants (live
+   * location still goes to the organisers if live tracking is on).
+   */
+  one_photo_mode: false,
 };
 
 export type EventSettings = typeof DEFAULT_SETTINGS;
@@ -124,6 +131,7 @@ export const settingsPatchSchema = z
       })
       .partial(),
     sound_alerts: z.boolean(),
+    one_photo_mode: z.boolean(),
   })
   .partial();
 
@@ -143,5 +151,8 @@ export function deepMerge<T>(base: T, patch: unknown): T {
 }
 
 export function resolveSettings(stored: unknown): EventSettings {
-  return deepMerge(DEFAULT_SETTINGS, isObj(stored) ? stored : {});
+  const s = deepMerge(DEFAULT_SETTINGS, isObj(stored) ? stored : {});
+  // One-photo mode: participants never verify their location.
+  if (s.one_photo_mode) return { ...s, gps: { ...s.gps, require_before_photo: false } };
+  return s;
 }

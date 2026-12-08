@@ -473,6 +473,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
           </Card>
         </section>
 
+        {!config.one_photo_mode && (
         <section className="grid grid-cols-4 gap-2 sm:gap-3">
           <Stat compact label="Rank" value={stats.rank ? `#${stats.rank}` : "—"} sub={`of ${stats.teams} teams`} icon={<Trophy className="h-4 w-4" />} accent="text-amber" />
           <Stat compact label="Score" value={stats.score} sub="points" accent="text-neon" />
@@ -486,11 +487,20 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
             accent={team.warning_count >= config.warning_threshold ? "text-danger" : team.warning_count > 0 ? "text-amber" : "text-slate-100"}
           />
         </section>
+        )}
 
-        <ProgressTrack track={state.track} finished={state.finished} />
+        {!config.one_photo_mode && <ProgressTrack track={state.track} finished={state.finished} />}
 
         {/* MAIN STATE */}
-        {state.finished ? (
+        {state.finished && config.one_photo_mode ? (
+          <Card className="border-neon/30 text-center">
+            <CheckCircle2 className="mx-auto h-12 w-12 text-neon" />
+            <h2 className="mt-3 font-display text-2xl font-bold text-white">Photo submitted — your game is complete!</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
+              The organisers have received your photo. Thanks for playing! You can close this page.
+            </p>
+          </Card>
+        ) : state.finished ? (
           <Card className="text-center">
             <Flag className="mx-auto h-10 w-10 text-amber" />
             <h2 className="mt-3 font-display text-2xl font-bold text-white">You crossed the finish line!</h2>
@@ -519,6 +529,14 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
           <Card className="text-center">
             <h2 className="font-display text-xl font-bold text-white">Team disabled</h2>
             <p className="mt-1 text-sm text-slate-400">The organisers have disabled this team account.</p>
+          </Card>
+        ) : state.waiting_for_clue && (phase === "live" || phase === "upcoming" || phase === "draft") ? (
+          <Card className="border-cyan/30 text-center">
+            <Hourglass className="mx-auto h-10 w-10 text-cyan" />
+            <h2 className="mt-3 font-display text-xl font-bold text-white">Your clue is on its way</h2>
+            <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+              The organisers are setting your team&apos;s clue. It appears here by itself, along with your timer — keep this page open.
+            </p>
           </Card>
         ) : phase === "upcoming" || phase === "draft" ? (
           <Card className="text-center">
@@ -551,9 +569,13 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                 {String(current.clue.number).padStart(2, "0")}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="cyan">Clue {current.clue.number}</Badge>
-                <Badge tone={DIFF_TONE[current.clue.difficulty as keyof typeof DIFF_TONE] ?? "slate"}>{current.clue.difficulty}</Badge>
-                <Badge tone="slate">{current.clue.points} pts</Badge>
+                <Badge tone="cyan">{config.one_photo_mode ? "Your clue" : `Clue ${current.clue.number}`}</Badge>
+                {!config.one_photo_mode && (
+                  <>
+                    <Badge tone={DIFF_TONE[current.clue.difficulty as keyof typeof DIFF_TONE] ?? "slate"}>{current.clue.difficulty}</Badge>
+                    <Badge tone="slate">{current.clue.points} pts</Badge>
+                  </>
+                )}
               </div>
               <h2 className="mt-3 font-display text-2xl font-bold text-white">{current.clue.title}</h2>
               {current.clue.protected && current.protection ? (
@@ -613,6 +635,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                 />
               )}
 
+              {!(config.one_photo_mode && !current.clue.has_hint) && (
               <div className="mt-5 border-t border-white/5 pt-4">
                 {current.clue.hint ? (
                   <div className="rounded-xl border border-amber/30 bg-amber/5 p-3 text-sm text-amber">
@@ -629,10 +652,12 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                   <p className="text-xs text-slate-600">No hint for this clue.</p>
                 )}
               </div>
+              )}
             </Card>
 
             {/* mission steps */}
             <div className="space-y-4">
+              {!config.one_photo_mode && (
               <Card>
                 <CardHeader title="1 · Verify location" subtitle="Reach the spot, then tap verify." icon={<CheckCircle2 className="h-4 w-4" />} />
                 <VerifyPanel
@@ -644,6 +669,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                   onDone={applyState}
                 />
               </Card>
+              )}
 
               {kinds.map((k, i) => {
                 const sub = current.media[k];
@@ -651,9 +677,11 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                 return (
                   <Card key={k}>
                     <CardHeader
-                      title={`${i + 2} · ${isVid ? "Record video" : "Capture photo"}`}
+                      title={config.one_photo_mode ? (isVid ? "Record your video" : "Take your photo") : `${i + 2} · ${isVid ? "Record video" : "Capture photo"}`}
                       subtitle={
-                        config.require_gps_before_photo
+                        config.one_photo_mode
+                          ? "Shoot it live with the HuntX camera. You can upload only ONE — sending it ends your game."
+                          : config.require_gps_before_photo
                           ? "Unlocks after GPS verification."
                           : isVid
                             ? `Record live with the HuntX camera (max ${config.max_video_seconds}s).`
@@ -700,7 +728,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
           </Card>
         )}
 
-        {team.status !== "disqualified" && <TeamDashboard state={state} phase={phase} />}
+        {team.status !== "disqualified" && !config.one_photo_mode && <TeamDashboard state={state} phase={phase} />}
 
         {/* retakes */}
         {state.retakes.length > 0 && huntActive && (
@@ -765,7 +793,9 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
               The organisers are alerted when you leave this page (tab switch / focus loss{config.fullscreen_mode ? " / fullscreen exit" : ""}).{" "}
               {config.live_tracking
                 ? "Your live location is shared with the organisers while the hunt is live."
-                : `Location is read only when you tap Verify${config.periodic_updates ? " or if your team enables sharing below" : ""}.`}{" "}
+                : config.one_photo_mode
+                  ? "Your location is not used."
+                  : `Location is read only when you tap Verify${config.periodic_updates ? " or if your team enables sharing below" : ""}.`}{" "}
               The camera and microphone run only on the capture screen.
               {config.protection.enabled && " Clues open only while you press and hold, for a limited number of views."}
             </div>
@@ -798,6 +828,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
           maxVideoMb={config.max_video_mb}
           suspendAntiCheat={suspend}
           onSubmitted={applyState}
+          finalShot={config.one_photo_mode}
         />
       )}
 

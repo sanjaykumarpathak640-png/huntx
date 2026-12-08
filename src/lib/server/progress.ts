@@ -54,12 +54,18 @@ export function getEventClues(db: SupabaseClient, eventId: string): Promise<Clue
  * numbered by its position in that set (Clue 1, 2, 3… for every team).
  * Otherwise the team plays every active event clue in event order.
  */
-export async function getTeamClues(db: SupabaseClient, eventId: string, teamId: string): Promise<ClueRow[]> {
+export async function getTeamClues(
+  db: SupabaseClient,
+  eventId: string,
+  teamId: string,
+  opts: { onlyAssigned?: boolean } = {},
+): Promise<ClueRow[]> {
   const [clues, { data: assigned }] = await Promise.all([
     getEventClues(db, eventId),
     db.from("team_clues").select("clue_id,position").eq("team_id", teamId).order("position", { ascending: true }),
   ]);
-  if (!assigned?.length) return clues;
+  // One-photo mode: a team without its own clue gets nothing (it waits).
+  if (!assigned?.length) return opts.onlyAssigned ? [] : clues;
   const byId = new Map(clues.map((c) => [c.id, c]));
   const out: ClueRow[] = [];
   for (const a of assigned) {
@@ -98,8 +104,19 @@ export async function syncTeamProgress(
 ): Promise<SyncResult> {
   const now = Date.now();
   const phase = eventPhase(event, now);
-  const [clues, progress] = await Promise.all([getTeamClues(db, event.id, team.id), getProgress(db, team.id)]);
+  const [clues, progress] = await Promise.all([
+    getTeamClues(db, event.id, team.id, { onlyAssigned: settings.one_photo_mode }),
+    getProgress(db, team.id),
+  ]);
   let active = progress.find((p) => p.status === "active") ?? null;
+
+  // One-photo mode: a clue from the shared list that isn't this team's own
+  // clue (e.g. started before the mode was switched on) is set aside.
+  if (settings.one_photo_mode && active && !clues.some((c) => c.id === active!.clue_id)) {
+    await db.from("team_progress").update({ status: "skipped", completed_at: new Date().toISOString() }).eq("id", active.id).eq("status", "active");
+    active.status = "skipped";
+    active = null;
+  }
 
   // Expired clue with no late submissions allowed → skip it automatically.
   if (active && phase === "live" && active.deadline_at && Date.parse(active.deadline_at) < now) {

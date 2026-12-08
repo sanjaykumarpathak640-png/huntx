@@ -102,7 +102,8 @@ export async function afterSubmission(
         : `${icon} Team ${team.name} – ${label} submitted for Clue ${clue.order_index}${isRetake ? " (retake)" : ""}${isLate ? " (late)" : ""}.`,
   });
 
-  if (isActive && clue.unlock_rule === "on_submission") {
+  // One-photo mode: the upload itself ends the clue (and so the team's game).
+  if (isActive && (clue.unlock_rule === "on_submission" || settings.one_photo_mode)) {
     const have = await liveKinds(ctx, clue.id);
     if (requiredKinds(clue).every((k) => have.has(k))) {
       await completeActiveClue(db, team, event, settings, progress.id, { clueNumber: clue.order_index });

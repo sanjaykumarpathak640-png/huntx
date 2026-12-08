@@ -157,6 +157,8 @@ export interface TeamState {
     max_video_mb: number;
     live_tracking: boolean;
     live_interval_seconds: number;
+    /** one clue per team, one photo ends the game, no location step */
+    one_photo_mode: boolean;
     protection: { enabled: boolean; reveal_seconds: number; max_reveals: number; burn_on_leave: boolean };
   };
   stats: { rank: number | null; score: number; total_clues: number; completed: number; teams: number };
@@ -207,6 +209,8 @@ export interface TeamState {
   history: { clue_number: number; title: string; status: SubmissionStatus; created_at: string; is_late: boolean; media_kind: MediaKind }[];
   announcements: { id: string; message: string; severity: string; created_at: string }[];
   finished: boolean;
+  /** one-photo mode: the organisers haven't set this team's clue yet */
+  waiting_for_clue?: boolean;
 }
 
 export interface LeaderboardRow {

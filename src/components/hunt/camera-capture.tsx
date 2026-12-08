@@ -28,6 +28,8 @@ interface Props {
   maxVideoMb?: number;
   suspendAntiCheat: (ms?: number) => void;
   onSubmitted: (state?: TeamState) => void;
+  /** one-photo mode: this upload is final and ends the team's game */
+  finalShot?: boolean;
 }
 
 function pickRecorderMime(): string {
@@ -56,6 +58,7 @@ export function CameraCapture({
   maxVideoMb = 40,
   suspendAntiCheat,
   onSubmitted,
+  finalShot = false,
 }: Props) {
   const isVideo = kind === "video";
   const toast = useToast();
@@ -428,6 +431,11 @@ export function CameraCapture({
       </div>
 
       {/* controls */}
+      {shot && finalShot && (
+        <p className="px-6 pt-4 text-center text-sm text-amber">
+          Only ONE upload is allowed. Submitting this ends your team&apos;s game — retake first if you&apos;re not happy with it.
+        </p>
+      )}
       <div className="flex items-center justify-around px-6 pb-[max(20px,env(safe-area-inset-bottom))] pt-5">
         {shot ? (
           <>
@@ -435,7 +443,7 @@ export function CameraCapture({
               <RotateCcw className="h-5 w-5" /> Retake
             </Button>
             <Button variant="primary" size="lg" onClick={submit} loading={sending}>
-              <Send className="h-5 w-5" /> Submit {isVideo ? "video" : "photo"}
+              <Send className="h-5 w-5" /> {finalShot ? `Submit final ${isVideo ? "video" : "photo"}` : `Submit ${isVideo ? "video" : "photo"}`}
             </Button>
           </>
         ) : (
