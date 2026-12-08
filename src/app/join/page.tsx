@@ -1,26 +1,12 @@
-import { Suspense } from "react";
-import Link from "next/link";
-import { Logo } from "@/components/ui";
-import { MapBackdrop } from "@/components/landing/backdrop";
-import { JoinLive } from "./join-live";
+import { getPublicEventCached } from "@/lib/server/public-event";
+import { JoinView } from "./join-view";
 
 export const metadata = { title: "Join the hunt" };
+// Plain /join: built on the server at most every 30 s and served from the CDN,
+// so phones get the full form instantly. Links with ?tab= / ?code= are sent
+// to /join/q by the middleware (rendered per request with the right tab).
+export const revalidate = 30;
 
-export default function JoinPage() {
-  return (
-    <main className="relative min-h-dvh">
-      <MapBackdrop />
-      <div className="relative mx-auto flex min-h-dvh max-w-md flex-col px-4 py-8">
-        <Link href="/" className="mb-8 self-start">
-          <Logo />
-        </Link>
-        <Suspense>
-          <JoinLive />
-        </Suspense>
-        <p className="mt-auto pt-8 text-center text-xs text-slate-600">
-          Organiser? <Link href="/admin/login" className="text-slate-400 underline-offset-2 hover:underline">Admin login</Link>
-        </p>
-      </div>
-    </main>
-  );
+export default async function JoinPage() {
+  return <JoinView pub={await getPublicEventCached()} />;
 }

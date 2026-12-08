@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { getBrowserSupabase } from "@/lib/supabase/client";
+import { loadBrowserSupabase } from "@/lib/supabase/lazy";
 import { useToast } from "@/components/toast";
 import { api } from "@/lib/utils";
 import type { AdminRole, Phase } from "@/lib/types";
@@ -183,24 +183,32 @@ export function AdminProvider({
   // Realtime alert stream (RLS: admins only)
   useEffect(() => {
     if (!event?.id) return;
-    const sb = getBrowserSupabase();
-    const bump = () => setTick((t) => t + 1);
-    const ch = sb
-      .channel(`admin-${event.id}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `event_id=eq.${event.id}` }, (p) => {
-        const n = p.new as Notification;
-        setNotifications((list) => [n, ...list].slice(0, 300));
-        bump();
-        if (PUSH_TYPES.has(n.type) || n.severity === "critical") systemNotify(n);
-        if (n.severity === "warning" || n.severity === "critical" || n.type === "photo_submitted" || n.type === "finished" || n.type === "returned") {
-          toast({ kind: n.severity === "critical" ? "error" : n.severity === "warning" ? "warning" : n.severity === "success" ? "success" : "info", title: n.message });
-        }
-        if (soundRef.current && settings?.sound_alerts !== false) beep(n.severity);
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `event_id=eq.${event.id}` }, bump)
-      .subscribe((s) => setRealtime(s === "SUBSCRIBED" ? "live" : s === "CHANNEL_ERROR" || s === "CLOSED" ? "off" : "connecting"));
+    let cancelled = false;
+    let cleanup: (() => void) | null = null;
+    loadBrowserSupabase().then((sb) => {
+      if (cancelled) return;
+      const bump = () => setTick((t) => t + 1);
+      const ch = sb
+        .channel(`admin-${event.id}`)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `event_id=eq.${event.id}` }, (p) => {
+          const n = p.new as Notification;
+          setNotifications((list) => [n, ...list].slice(0, 300));
+          bump();
+          if (PUSH_TYPES.has(n.type) || n.severity === "critical") systemNotify(n);
+          if (n.severity === "warning" || n.severity === "critical" || n.type === "photo_submitted" || n.type === "finished" || n.type === "returned") {
+            toast({ kind: n.severity === "critical" ? "error" : n.severity === "warning" ? "warning" : n.severity === "success" ? "success" : "info", title: n.message });
+          }
+          if (soundRef.current && settings?.sound_alerts !== false) beep(n.severity);
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `event_id=eq.${event.id}` }, bump)
+        .subscribe((s) => setRealtime(s === "SUBSCRIBED" ? "live" : s === "CHANNEL_ERROR" || s === "CLOSED" ? "off" : "connecting"));
+      cleanup = () => {
+        sb.removeChannel(ch);
+      };
+    });
     return () => {
-      sb.removeChannel(ch);
+      cancelled = true;
+      cleanup?.();
     };
   }, [event?.id, toast, settings?.sound_alerts]);
 

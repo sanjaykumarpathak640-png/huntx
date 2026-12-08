@@ -5,7 +5,7 @@ import { Camera, CheckCircle2, Circle, ImageUp, Loader2, MapPin, RefreshCw, Rota
 import { Button } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { serverNow } from "@/hooks/use-server-clock";
-import { getBrowserSupabase } from "@/lib/supabase/client";
+import { loadBrowserSupabase } from "@/lib/supabase/lazy";
 import { api, cn } from "@/lib/utils";
 
 export interface CapturePosition {
@@ -258,7 +258,7 @@ export function CameraCapture({
       body: JSON.stringify({ action: "init", clue_id: clue.id, mime: shot.blob.type || "video/webm", size: shot.blob.size }),
     });
     setProgress(`Uploading video (${(shot.blob.size / 1024 / 1024).toFixed(1)} MB)…`);
-    const { error } = await getBrowserSupabase().storage.from("submissions").uploadToSignedUrl(init.path, init.token, shot.blob, { contentType: init.mime });
+    const { error } = await (await loadBrowserSupabase()).storage.from("submissions").uploadToSignedUrl(init.path, init.token, shot.blob, { contentType: init.mime });
     if (error) throw new Error("Upload failed — check your connection and retry.");
     setProgress("Saving…");
     return api<{ late: boolean; flagged: boolean; state?: TeamState }>("/api/team/video", {

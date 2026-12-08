@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Camera, Check, Copy, MapPin, Plus, Trash2, UserPlus } from "lucide-react";
 import { Button, Field, Input } from "@/components/ui";
 import { useToast } from "@/components/toast";
@@ -13,18 +13,20 @@ export function JoinForms({
   closedReason,
   eventName,
   configured,
+  query = {},
 }: {
+  /** ?tab= / ?code= / ?expired= from the link (read on the server, see /join/q) */
+  query?: { tab?: string; code?: string; expired?: string };
   registrationOpen: boolean;
   closedReason: "ended" | "closed" | "none" | null;
   eventName: string | null;
   configured: boolean;
 }) {
-  const params = useSearchParams();
-  const qrCode = clean(params.get("code") ?? "");
-  const wantsCode = params.get("tab") === "code" || qrCode.length > 0;
+  const qrCode = clean(query.code ?? "");
+  const wantsCode = query.tab === "code" || qrCode.length > 0;
   // New visitors land on "New team" while sign-ups are open; a QR / ?tab=code opens the code form.
-  const [tab, setTab] = useState<"code" | "register">(params.get("tab") === "register" || (!wantsCode && registrationOpen) ? "register" : "code");
-  const [expired, setExpired] = useState(params.get("expired") === "1");
+  const [tab, setTab] = useState<"code" | "register">(query.tab === "register" || (!wantsCode && registrationOpen) ? "register" : "code");
+  const [expired, setExpired] = useState(query.expired === "1");
 
   return (
     <div className="animate-rise">

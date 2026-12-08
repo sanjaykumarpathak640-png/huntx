@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { getAdminSupabase, hasServiceRole } from "@/lib/supabase/admin";
 import { loadCurrentEvent } from "./auth";
 import { eventPhase, remainingMs } from "@/lib/event-time";
@@ -60,3 +61,10 @@ export async function getPublicEvent(): Promise<PublicEvent> {
     return { configured: true, serverNow, event: null };
   }
 }
+
+/**
+ * Same data for statically served pages (Join): built on the server at most
+ * every 30 s and kept on the CDN, so phones get a ready-made page instantly.
+ * The page then refreshes it in the browser (usePublicEvent).
+ */
+export const getPublicEventCached = unstable_cache(getPublicEvent, ["public-event-v1"], { revalidate: 30 });

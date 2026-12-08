@@ -30,8 +30,7 @@ import { Badge, Button, Card, CardHeader, Logo, Modal, Spinner, Stat, Switch, st
 import { useToast } from "@/components/toast";
 import { ProgressTrack } from "@/components/hunt/progress-track";
 import { VerifyPanel } from "@/components/hunt/verify-panel";
-import { CameraCapture, type CapturePosition } from "@/components/hunt/camera-capture";
-import { ProtectedClue } from "@/components/hunt/protected-clue";
+import type { CapturePosition } from "@/components/hunt/camera-capture";
 import { TeamDashboard } from "@/components/hunt/team-dashboard";
 import { useLiveLocation } from "@/hooks/use-live-location";
 import { requiredKinds } from "@/lib/media";
@@ -39,7 +38,13 @@ import { useServerNow } from "@/hooks/use-server-clock";
 import { useAntiCheat } from "@/hooks/use-anticheat";
 import { usePageVisible } from "@/hooks/use-page-visible";
 import { getPosition, useOnline } from "@/hooks/use-online";
-import { getBrowserSupabase } from "@/lib/supabase/client";
+import { loadBrowserSupabase } from "@/lib/supabase/lazy";
+import dynamic from "next/dynamic";
+
+// Loaded after the first screen: the camera only when it's used, the protected
+// clue viewer only when the organisers turned protection on.
+const CameraCapture = dynamic(() => import("@/components/hunt/camera-capture").then((m) => m.CameraCapture), { ssr: false });
+const ProtectedClue = dynamic(() => import("@/components/hunt/protected-clue").then((m) => m.ProtectedClue), { ssr: false });
 import { api, cn, fmtTime, formatDays, formatDuration, timeAgo } from "@/lib/utils";
 import type { MediaKind, TeamState } from "@/lib/types";
 
@@ -118,28 +123,48 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
       setRt("off");
       return;
     }
-    const sb = getBrowserSupabase();
     let t: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+    let cleanup: (() => void) | null = null;
     const bump = () => {
       if (t) clearTimeout(t);
       t = setTimeout(load, 400);
     };
-    const ch = sb
-      .channel(`team-${teamId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `id=eq.${teamId}` }, bump)
-      .on("postgres_changes", { event: "*", schema: "public", table: "team_progress", filter: `team_id=eq.${teamId}` }, bump)
-      .on("postgres_changes", { event: "*", schema: "public", table: "photo_submissions", filter: `team_id=eq.${teamId}` }, bump)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "announcements", filter: `event_id=eq.${eventId}` }, (p) => {
-        const a = p.new as { message: string; severity: string };
-        toast({ kind: a.severity === "critical" ? "error" : a.severity === "warning" ? "warning" : "info", title: "📣 Organisers", body: a.message });
-        bump();
-      })
-      .subscribe((status) => setRt(status === "SUBSCRIBED" ? "live" : status === "CLOSED" || status === "CHANNEL_ERROR" ? "off" : "connecting"));
+    loadBrowserSupabase().then((sb) => {
+      if (cancelled) return;
+      const ch = sb
+        .channel(`team-${teamId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `id=eq.${teamId}` }, bump)
+        .on("postgres_changes", { event: "*", schema: "public", table: "team_progress", filter: `team_id=eq.${teamId}` }, bump)
+        .on("postgres_changes", { event: "*", schema: "public", table: "photo_submissions", filter: `team_id=eq.${teamId}` }, bump)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "announcements", filter: `event_id=eq.${eventId}` }, (p) => {
+          const a = p.new as { message: string; severity: string };
+          toast({ kind: a.severity === "critical" ? "error" : a.severity === "warning" ? "warning" : "info", title: "📣 Organisers", body: a.message });
+          bump();
+        })
+        .subscribe((status) => setRt(status === "SUBSCRIBED" ? "live" : status === "CLOSED" || status === "CHANNEL_ERROR" ? "off" : "connecting"));
+      cleanup = () => {
+        sb.removeChannel(ch);
+      };
+    });
     return () => {
+      cancelled = true;
       if (t) clearTimeout(t);
-      sb.removeChannel(ch);
+      cleanup?.();
     };
   }, [teamId, eventId, load, toast, onScreen]);
+
+  // Warm up the camera code while the phone is idle, so "Capture" opens instantly.
+  useEffect(() => {
+    const warm = () => {
+      import("@/components/hunt/camera-capture");
+    };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    const id = ric ? ric(warm) : window.setTimeout(warm, 2500);
+    return () => {
+      if (!ric) clearTimeout(id);
+    };
+  }, []);
 
   // Coming back to the app (unlock, switch back): catch up at once.
   useEffect(() => {

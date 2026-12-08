@@ -4,7 +4,7 @@ import { EyeOff, Map as MapIcon, Radio } from "lucide-react";
 import { Badge, Card, Spinner, Switch, statusTone } from "@/components/ui";
 import { HuntMap, type MapCircle, type MapDot, type MapMarker } from "@/components/map";
 import { useAdmin, useAdminData } from "@/components/admin/admin-context";
-import { getBrowserSupabase } from "@/lib/supabase/client";
+import { loadBrowserSupabase } from "@/lib/supabase/lazy";
 import { IIT_PATNA } from "@/lib/geo";
 import { api, cn, timeAgo } from "@/lib/utils";
 
@@ -51,19 +51,27 @@ export default function LiveMapPage() {
   // Live positions are pushed straight from the database (Realtime), no refetch.
   useEffect(() => {
     if (!event?.id) return;
-    const sb = getBrowserSupabase();
-    const ch = sb
-      .channel(`live-map-${event.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "team_live_locations", filter: `event_id=eq.${event.id}` }, (p) => {
-        const row = p.new as LiveRow;
-        if (row?.team_id) {
-          setLive((m) => ({ ...m, [row.team_id]: row }));
-          if (row.team_id === focus) setTrail((t) => [...t.slice(-239), [row.lat, row.lng]]);
-        }
-      })
-      .subscribe();
+    let cancelled = false;
+    let cleanup: (() => void) | null = null;
+    loadBrowserSupabase().then((sb) => {
+      if (cancelled) return;
+      const ch = sb
+        .channel(`live-map-${event.id}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "team_live_locations", filter: `event_id=eq.${event.id}` }, (p) => {
+          const row = p.new as LiveRow;
+          if (row?.team_id) {
+            setLive((m) => ({ ...m, [row.team_id]: row }));
+            if (row.team_id === focus) setTrail((t) => [...t.slice(-239), [row.lat, row.lng]]);
+          }
+        })
+        .subscribe();
+      cleanup = () => {
+        sb.removeChannel(ch);
+      };
+    });
     return () => {
-      sb.removeChannel(ch);
+      cancelled = true;
+      cleanup?.();
     };
   }, [event?.id, focus]);
 
