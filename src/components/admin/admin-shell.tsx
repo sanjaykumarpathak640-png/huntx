@@ -6,7 +6,7 @@ import { Bell, BellRing, Camera, LayoutDashboard, LogOut, Map, Menu, Puzzle, Rad
 import { Badge, Logo, statusTone } from "@/components/ui";
 import { cn, api } from "@/lib/utils";
 import type { AdminRole } from "@/lib/types";
-import { AdminProvider, useAdmin } from "./admin-context";
+import { AdminProvider, useAdmin, type AdminInitial } from "./admin-context";
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
@@ -19,9 +19,19 @@ const NAV = [
   { href: "/admin/settings", label: "Event Settings", icon: Settings, min: "organiser" as AdminRole },
 ];
 
-export function AdminShell({ email, role, children }: { email: string; role: AdminRole; children: React.ReactNode }) {
+export function AdminShell({
+  email,
+  role,
+  initial,
+  children,
+}: {
+  email: string;
+  role: AdminRole;
+  initial?: AdminInitial;
+  children: React.ReactNode;
+}) {
   return (
-    <AdminProvider email={email} role={role}>
+    <AdminProvider email={email} role={role} initial={initial}>
       <Shell>{children}</Shell>
     </AdminProvider>
   );

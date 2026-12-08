@@ -20,6 +20,9 @@ export async function signInAsEmail(email: string) {
   const { error: vErr } = await sb.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash });
   if (vErr) {
     console.error("[session] verifyOtp", vErr);
+    if (vErr.status === 429) {
+      throw new HttpError(429, "Lots of people are signing in right now. Retrying in a few seconds…", { retry_after_s: 10, busy: true });
+    }
     throw new HttpError(500, "Could not start your session. Please retry.");
   }
 }

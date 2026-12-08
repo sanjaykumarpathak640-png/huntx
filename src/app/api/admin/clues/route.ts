@@ -1,5 +1,6 @@
 import { HttpError, json, parseBody, route } from "@/lib/server/http";
 import { requireAdminEvent } from "@/lib/server/admin-helpers";
+import { signedUrls } from "@/lib/server/signed-urls";
 import { clueSchema } from "@/lib/server/schemas";
 
 export const dynamic = "force-dynamic";
@@ -20,8 +21,7 @@ export const GET = route(async () => {
     stats.set(p.clue_id, s);
   }
   const paths = (data ?? []).map((c) => c.image_path).filter(Boolean) as string[];
-  const signed = paths.length ? (await db.storage.from("clue-media").createSignedUrls(paths, 3600)).data ?? [] : [];
-  const urlFor = new Map(signed.map((s) => [s.path, s.signedUrl]));
+  const urlFor = paths.length ? await signedUrls(db, "clue-media", paths) : new Map<string, string | null>();
   return json({
     clues: (data ?? []).map((c) => ({
       ...c,

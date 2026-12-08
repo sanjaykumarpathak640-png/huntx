@@ -1,4 +1,5 @@
 import "server-only";
+import { signedUrls } from "@/lib/server/signed-urls";
 import type { TeamContext } from "@/lib/server/auth";
 import { syncTeamProgress } from "@/lib/server/progress";
 import { computeLeaderboard } from "@/lib/server/leaderboard";
@@ -16,7 +17,22 @@ import type { MediaKind, SubmissionRow, TeamState } from "@/lib/types";
  *  - with clue protection on, NOT even the clue text/image: those come only
  *    from /api/team/reveal, which counts every view.
  */
-export async function buildTeamState(ctx: TeamContext): Promise<TeamState> {
+/**
+ * State to send back right after a team action (verify, submit…), so the
+ * phone updates without a second request. Re-reads the team row and ranks.
+ * Never throws: on any problem the phone just reloads the state itself.
+ */
+export async function stateAfterAction(ctx: TeamContext): Promise<TeamState | undefined> {
+  try {
+    const { data: team } = await ctx.db.from("teams").select("*").eq("id", ctx.team.id).single();
+    return await buildTeamState({ ...ctx, team: (team ?? ctx.team) as TeamContext["team"] }, { fresh: true });
+  } catch (e) {
+    console.error("[stateAfterAction]", e);
+    return undefined;
+  }
+}
+
+export async function buildTeamState(ctx: TeamContext, opts: { fresh?: boolean } = {}): Promise<TeamState> {
   const { db, event, settings } = ctx;
   const sync = await syncTeamProgress(db, ctx.team, event, settings);
   const team = sync.team;
@@ -26,7 +42,7 @@ export async function buildTeamState(ctx: TeamContext): Promise<TeamState> {
     db.from("team_members").select("name,is_leader").eq("team_id", team.id).order("is_leader", { ascending: false }),
     db.from("photo_submissions").select("*").eq("team_id", team.id).order("created_at", { ascending: false }).limit(50),
     db.from("announcements").select("id,message,severity,created_at").eq("event_id", event.id).order("created_at", { ascending: false }).limit(5),
-    computeLeaderboard(db, event, settings),
+    computeLeaderboard(db, event, settings, { fresh: opts.fresh }),
   ]);
   const subs = (subsRes.data ?? []) as SubmissionRow[];
   const me = board.find((r) => r.team_id === team.id);
@@ -61,8 +77,8 @@ export async function buildTeamState(ctx: TeamContext): Promise<TeamState> {
       const protectedView = prot.enabled;
       let imageUrl: string | null = null;
       if (clue.image_path && !protectedView) {
-        const { data: signed } = await db.storage.from("clue-media").createSignedUrl(clue.image_path, 15 * 60);
-        imageUrl = signed?.signedUrl ?? null;
+        // same URL across polls, so the phone keeps the image cached
+        imageUrl = (await signedUrls(db, "clue-media", [clue.image_path])).get(clue.image_path) ?? null;
       }
       const brief = (x: SubmissionRow | null) => (x ? { id: x.id, status: x.status, comment: x.admin_comment, created_at: x.created_at } : null);
       current = {

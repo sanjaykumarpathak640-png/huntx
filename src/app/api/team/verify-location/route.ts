@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { HttpError, json, parseBody, route } from "@/lib/server/http";
 import { requireTeam } from "@/lib/server/auth";
+import { stateAfterAction } from "@/lib/server/team-state";
 import { rateLimit } from "@/lib/server/rate-limit";
 import { completeActiveClue, syncTeamProgress } from "@/lib/server/progress";
 import { eventPhase } from "@/lib/event-time";
@@ -174,5 +175,6 @@ export const POST = route(async (req) => {
     attempts_max: maxAttempts,
     retry_after_s: settings.gps.min_retry_seconds,
     message,
+    state: verified ? await stateAfterAction(ctx) : undefined,
   });
 });

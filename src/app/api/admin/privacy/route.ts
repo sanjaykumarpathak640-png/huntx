@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { json, parseBody, route } from "@/lib/server/http";
 import { requireAdminEvent } from "@/lib/server/admin-helpers";
+import { thumbPath } from "@/lib/server/signed-urls";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export const POST = route(async (req) => {
   }
 
   const { data: subs } = await db.from("photo_submissions").select("storage_path").in("team_id", ids);
-  const paths = (subs ?? []).map((s) => s.storage_path);
+  const paths = (subs ?? []).flatMap((s) => [s.storage_path, thumbPath(s.storage_path)]);
   for (let i = 0; i < paths.length; i += 100) await db.storage.from("submissions").remove(paths.slice(i, i + 100));
-  return json({ ok: true, photos_deleted: paths.length });
+  return json({ ok: true, photos_deleted: subs?.length ?? 0 });
 });

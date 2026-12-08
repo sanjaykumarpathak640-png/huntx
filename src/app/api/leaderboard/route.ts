@@ -9,7 +9,7 @@ import { clientIp } from "@/lib/server/http";
 export const dynamic = "force-dynamic";
 
 export const GET = route(async (req) => {
-  rateLimit(`lb:${clientIp(req)}`, 60, 60_000);
+  rateLimit(`lb:${clientIp(req)}`, 1200, 60_000); // many phones share one campus IP
   const db = getAdminSupabase();
   const current = await loadCurrentEvent(db);
   if (!current) return json({ rows: [], event: null });

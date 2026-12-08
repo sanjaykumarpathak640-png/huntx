@@ -37,6 +37,7 @@ import { useLiveLocation } from "@/hooks/use-live-location";
 import { requiredKinds } from "@/lib/media";
 import { useServerNow } from "@/hooks/use-server-clock";
 import { useAntiCheat } from "@/hooks/use-anticheat";
+import { usePageVisible } from "@/hooks/use-page-visible";
 import { getPosition, useOnline } from "@/hooks/use-online";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { api, cn, fmtTime, formatDays, formatDuration, timeAgo } from "@/lib/utils";
@@ -60,12 +61,14 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
   const [dismissedAnn, setDismissedAnn] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const loadingRef = useRef(false);
+  const lastLoadAt = useRef(Date.now());
   const warnedRef = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     if (loadingRef.current) return;
     loadingRef.current = true;
     try {
+      lastLoadAt.current = Date.now();
       const s = await api<TeamState>("/api/team/state");
       setState(s);
       setLoadError(null);
@@ -83,6 +86,17 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
     }
   }, [router]);
 
+  /** Use the state an action already returned; fall back to a reload. */
+  const applyState = useCallback(
+    (s?: TeamState) => {
+      if (s) {
+        setState(s);
+        setLoadError(null);
+      } else load();
+    },
+    [load],
+  );
+
   // initial load (skipped when the server already sent the state with the page)
   const hadInitial = useRef(Boolean(initialState));
   useEffect(() => {
@@ -94,10 +108,16 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
   }, [load]);
 
   // realtime: own team rows + announcements (RLS-scoped)
+  // Only phones that are actually on screen hold a live connection (Supabase
+  // free plan: 200 at once), so 50 teams × several phones stay under the limit.
   const teamId = state?.team.id;
   const eventId = state?.event.id;
+  const onScreen = usePageVisible(30_000);
   useEffect(() => {
-    if (!teamId || !eventId) return;
+    if (!teamId || !eventId || !onScreen) {
+      setRt("off");
+      return;
+    }
     const sb = getBrowserSupabase();
     let t: ReturnType<typeof setTimeout> | null = null;
     const bump = () => {
@@ -119,7 +139,16 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
       if (t) clearTimeout(t);
       sb.removeChannel(ch);
     };
-  }, [teamId, eventId, load, toast]);
+  }, [teamId, eventId, load, toast, onScreen]);
+
+  // Coming back to the app (unlock, switch back): catch up at once.
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastLoadAt.current > 5000) load();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [load]);
 
   // Polling is only a fallback: slow when realtime is connected, and paused while the page is hidden.
   useEffect(() => {
@@ -587,7 +616,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                   disabled={!huntActive || !online}
                   suspendAntiCheat={suspend}
                   onPosition={setPosition}
-                  onDone={load}
+                  onDone={applyState}
                 />
               </Card>
 
@@ -743,7 +772,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
           maxVideoSeconds={config.max_video_seconds}
           maxVideoMb={config.max_video_mb}
           suspendAntiCheat={suspend}
-          onSubmitted={load}
+          onSubmitted={applyState}
         />
       )}
 

@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { z } from "zod";
 import { HttpError, json, parseBody, route } from "@/lib/server/http";
 import { requireTeam } from "@/lib/server/auth";
+import { stateAfterAction } from "@/lib/server/team-state";
 import { rateLimit } from "@/lib/server/rate-limit";
 import { afterSubmission, checkEligibility, timeFlags } from "@/lib/server/submission";
 import { VIDEO_MIME, baseMime } from "@/lib/media";
@@ -115,5 +116,5 @@ export const POST = route(async (req) => {
     throw new HttpError(500, "Could not save submission.");
   }
   await afterSubmission(ctx, elig, "video", { status: "pending", flags });
-  return json({ ok: true, submission: sub, late: elig.isLate, flagged: false }, 201);
+  return json({ ok: true, submission: sub, late: elig.isLate, flagged: false, state: await stateAfterAction(ctx) }, 201);
 });

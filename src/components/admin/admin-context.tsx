@@ -108,11 +108,28 @@ function beep(severity: string) {
   } catch {}
 }
 
-export function AdminProvider({ role, email, children }: { role: AdminRole; email: string; children: React.ReactNode }) {
+export interface AdminInitial {
+  event: Ctx["event"];
+  settings: EventSettings | null;
+  notifications: Notification[];
+}
+
+export function AdminProvider({
+  role,
+  email,
+  initial,
+  children,
+}: {
+  role: AdminRole;
+  email: string;
+  /** Loaded by the server with the page, so the dashboard needs no start-up requests. */
+  initial?: AdminInitial;
+  children: React.ReactNode;
+}) {
   const toast = useToast();
-  const [event, setEvent] = useState<Ctx["event"]>(null);
-  const [settings, setSettings] = useState<EventSettings | null>(null);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [event, setEvent] = useState<Ctx["event"]>(initial?.event ?? null);
+  const [settings, setSettings] = useState<EventSettings | null>(initial?.settings ?? null);
+  const [notifications, setNotifications] = useState<Notification[]>(initial?.notifications ?? []);
   const [tick, setTick] = useState(0);
   const [realtime, setRealtime] = useState<Ctx["realtime"]>("connecting");
   const [sound, setSoundState] = useState(true);
@@ -146,16 +163,20 @@ export function AdminProvider({ role, email, children }: { role: AdminRole; emai
   };
 
   const refreshMeta = useCallback(async () => {
-    const me = await api<{ event: Ctx["event"]; settings: EventSettings | null }>("/api/admin/me");
+    // both at once (not one after the other)
+    const [me, n] = await Promise.all([
+      api<{ event: Ctx["event"]; settings: EventSettings | null }>("/api/admin/me"),
+      api<{ notifications: Notification[] }>("/api/admin/notifications").catch(() => null),
+    ]);
     setEvent(me.event);
     setSettings(me.settings);
-    if (me.event) {
-      const n = await api<{ notifications: Notification[] }>("/api/admin/notifications");
-      setNotifications(n.notifications);
-    }
+    if (me.event && n) setNotifications(n.notifications);
+    clearAdminCache();
   }, []);
 
+  const hadInitial = useRef(Boolean(initial));
   useEffect(() => {
+    if (hadInitial.current) return; // the server already sent it with the page
     refreshMeta().catch(() => {});
   }, [refreshMeta]);
 
@@ -208,32 +229,94 @@ export function AdminProvider({ role, email, children }: { role: AdminRole; emai
   return <AdminCtx.Provider value={value}>{children}</AdminCtx.Provider>;
 }
 
-/** Fetch helper that refetches when realtime ticks (debounced). */
+/**
+ * Data already fetched by any admin page, kept for this browser tab.
+ * Switching tabs shows the last copy instantly and refreshes it quietly.
+ */
+const dataCache = new Map<string, unknown>();
+export function clearAdminCache() {
+  dataCache.clear();
+}
+
+/** Refetch at most this often when live changes stream in (50 teams can send several per second). */
+const MIN_REFETCH_MS = 3000;
+
+/** Fetch helper: instant cached data, background refresh, throttled refetch on realtime ticks. */
 export function useAdminData<T>(url: string | null, deps: unknown[] = []) {
   const { tick } = useAdmin();
-  const [data, setData] = useState<T | null>(null);
+  const cached = url ? (dataCache.get(url) as T | undefined) : undefined;
+  const [data, setDataState] = useState<T | null>(cached ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(cached === undefined);
+  const urlRef = useRef(url);
+  urlRef.current = url;
+  const inflight = useRef(false);
+  const lastRun = useRef(0);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const setData: React.Dispatch<React.SetStateAction<T | null>> = useCallback(
+    (v) => {
+      setDataState((prev) => {
+        const next = typeof v === "function" ? (v as (p: T | null) => T | null)(prev) : v;
+        if (urlRef.current) dataCache.set(urlRef.current, next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const reload = useCallback(async () => {
     if (!url) return;
+    lastRun.current = Date.now();
+    inflight.current = true;
     try {
       const d = await api<T>(url);
-      setData(d);
+      if (urlRef.current !== url) return; // the page moved on (filter changed)
+      dataCache.set(url, d);
+      setDataState(d);
       setError(null);
     } catch (e) {
-      setError((e as Error).message);
+      if (urlRef.current === url) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      inflight.current = false;
+      if (urlRef.current === url) setLoading(false);
     }
   }, [url]);
+
+  // url changed (or first mount): show cached copy at once, then refresh
   useEffect(() => {
+    if (url) {
+      const c = dataCache.get(url) as T | undefined;
+      if (c !== undefined) {
+        setDataState(c);
+        setLoading(false);
+      } else setLoading(true);
+    }
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reload, ...deps]);
+
+  // realtime ticks: refresh at most once per MIN_REFETCH_MS, only while the tab is visible
   useEffect(() => {
     if (!tick) return;
-    const t = setTimeout(reload, 600);
-    return () => clearTimeout(t);
+    if (pending.current) return; // a refresh is already scheduled
+    const wait = Math.max(400, MIN_REFETCH_MS - (Date.now() - lastRun.current));
+    pending.current = setTimeout(function run() {
+      if (document.visibilityState !== "visible" || inflight.current) {
+        pending.current = setTimeout(run, 1500);
+        return;
+      }
+      pending.current = null;
+      reload();
+    }, wait);
   }, [tick, reload]);
+  useEffect(
+    () => () => {
+      if (pending.current) clearTimeout(pending.current);
+      pending.current = null;
+    },
+    [reload],
+  );
+
   return { data, error, loading, reload, setData };
 }

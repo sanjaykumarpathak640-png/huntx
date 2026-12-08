@@ -1,4 +1,5 @@
 "use client";
+import type { TeamState } from "@/lib/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, Circle, ImageUp, Loader2, MapPin, RefreshCw, RotateCcw, Send, Square, SwitchCamera, X } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -26,7 +27,7 @@ interface Props {
   maxVideoSeconds?: number;
   maxVideoMb?: number;
   suspendAntiCheat: (ms?: number) => void;
-  onSubmitted: () => void;
+  onSubmitted: (state?: TeamState) => void;
 }
 
 function pickRecorderMime(): string {
@@ -260,7 +261,7 @@ export function CameraCapture({
     const { error } = await getBrowserSupabase().storage.from("submissions").uploadToSignedUrl(init.path, init.token, shot.blob, { contentType: init.mime });
     if (error) throw new Error("Upload failed — check your connection and retry.");
     setProgress("Saving…");
-    return api<{ late: boolean; flagged: boolean }>("/api/team/video", {
+    return api<{ late: boolean; flagged: boolean; state?: TeamState }>("/api/team/video", {
       method: "POST",
       body: JSON.stringify({
         action: "finalize",
@@ -285,11 +286,13 @@ export function CameraCapture({
         toast({ kind: "success", title: "🎥 Video submitted", body: r?.late ? "Submitted after the deadline — late penalty applied." : "Waiting for organiser review." });
         URL.revokeObjectURL(shot.url);
         setShot(null);
-        onSubmitted();
+        onSubmitted(r?.state);
         onClose();
         return;
       }
       const fd = new FormData();
+      const thumb = await makeThumb(shot.blob);
+      if (thumb) fd.append("thumb", thumb, "thumb.jpg");
       fd.append("photo", shot.blob, "capture.jpg");
       fd.append("clue_id", clue.id);
       fd.append("captured_at", String(Math.round(shot.at)));
@@ -299,7 +302,7 @@ export function CameraCapture({
         fd.append("lng", String(position.lng));
         fd.append("accuracy", String(position.accuracy));
       }
-      const r = await api<{ late: boolean; flagged: boolean }>("/api/team/submit-photo", { method: "POST", body: fd });
+      const r = await api<{ late: boolean; flagged: boolean; state?: TeamState }>("/api/team/submit-photo", { method: "POST", body: fd });
       toast({
         kind: r.flagged ? "warning" : "success",
         title: "📸 Photo submitted",
@@ -307,7 +310,7 @@ export function CameraCapture({
       });
       URL.revokeObjectURL(shot.url);
       setShot(null);
-      onSubmitted();
+      onSubmitted(r.state);
       onClose();
     } catch (e) {
       toast({ kind: "error", title: "Submission failed", body: (e as Error).message });
@@ -495,4 +498,20 @@ export function CameraCapture({
       </div>
     </div>
   );
+}
+
+/** ~360px JPEG preview for the organisers' photo grid (about 15-30 KB). Best effort. */
+async function makeThumb(blob: Blob): Promise<Blob | null> {
+  try {
+    const bmp = await createImageBitmap(blob);
+    const scale = Math.min(1, 360 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close?.();
+    return await new Promise((res) => c.toBlob((b) => res(b), "image/jpeg", 0.72));
+  } catch {
+    return null;
+  }
 }

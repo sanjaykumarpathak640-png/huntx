@@ -32,7 +32,8 @@ const schema = z.object({
  * The team gets a 6-character code that every member uses to log in.
  */
 export const POST = route(async (req) => {
-  rateLimit(`register:${clientIp(req)}`, 5, 10 * 60_000);
+  // generous: a whole hall of teams may register from the same campus Wi-Fi IP
+  rateLimit(`register:${clientIp(req)}`, 120, 10 * 60_000);
   const body = await parseBody(req, schema);
   const db = getAdminSupabase();
 
@@ -102,9 +103,23 @@ export const POST = route(async (req) => {
       : `🆕 Team ${team.name} registered (${others.length + 1} members).`,
   });
 
-  await signInAsEmail(email);
+  // The team exists now. If signing in fails (e.g. many sign-ins at once),
+  // still show the code: the phone signs in with it when they tap "Go to hunt".
+  let signedIn = true;
+  try {
+    await signInAsEmail(email);
+  } catch (e) {
+    console.error("[register] sign-in after create", e);
+    signedIn = false;
+  }
   return json(
-    { ok: true, pending: needsApproval, team: { name: team.name, team_uid: team.team_uid, join_code: team.join_code }, redirect: "/hunt" },
+    {
+      ok: true,
+      pending: needsApproval,
+      signed_in: signedIn,
+      team: { name: team.name, team_uid: team.team_uid, join_code: team.join_code },
+      redirect: "/hunt",
+    },
     201,
   );
 });

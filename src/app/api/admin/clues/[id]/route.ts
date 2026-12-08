@@ -1,6 +1,7 @@
 import { HttpError, json, parseBody, route } from "@/lib/server/http";
 import { requireAdminEvent } from "@/lib/server/admin-helpers";
 import { clueSchema } from "@/lib/server/schemas";
+import { thumbPath } from "@/lib/server/signed-urls";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export const DELETE = route<Ctx>(async (req, { params }) => {
     throw new HttpError(409, `${subs.length} photo(s) were submitted for this clue.`, { submissions: subs.length });
   }
   if (subs?.length) {
-    const paths = subs.map((s) => s.storage_path);
+    const paths = subs.flatMap((s) => [s.storage_path, thumbPath(s.storage_path)]);
     for (let i = 0; i < paths.length; i += 100) await db.storage.from("submissions").remove(paths.slice(i, i + 100));
   }
   await db.from("scoring_records").delete().eq("clue_id", clue.id);

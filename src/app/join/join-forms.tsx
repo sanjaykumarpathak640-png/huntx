@@ -159,14 +159,15 @@ function RegisterForm() {
   const [members, setMembers] = useState<{ name: string; phone: string }[]>([{ name: "", phone: "" }]);
   const [consent, setConsent] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [done, setDone] = useState<{ name: string; join_code: string; pending: boolean } | null>(null);
+  const [done, setDone] = useState<{ name: string; join_code: string; pending: boolean; signedIn: boolean } | null>(null);
+  const [going, setGoing] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!consent) return toast({ kind: "warning", title: "Please accept the notice" });
     setLoading(true);
     try {
-      const r = await api<{ pending: boolean; team: { name: string; join_code: string } }>("/api/auth/register", {
+      const r = await api<{ pending: boolean; signed_in?: boolean; team: { name: string; join_code: string } }>("/api/auth/register", {
         method: "POST",
         body: JSON.stringify({
           teamName,
@@ -176,7 +177,7 @@ function RegisterForm() {
           consent: true,
         }),
       });
-      setDone({ ...r.team, pending: r.pending });
+      setDone({ ...r.team, pending: r.pending, signedIn: r.signed_in !== false });
     } catch (err) {
       const d = (err as Error & { data?: { issues?: string[] } }).data;
       toast({ kind: "error", title: (err as Error).message, body: d?.issues?.join(" · ") });
@@ -212,7 +213,17 @@ function RegisterForm() {
           <Button
             variant="primary"
             size="lg"
-            onClick={() => {
+            loading={going}
+            onClick={async () => {
+              if (!done.signedIn) {
+                setGoing(true);
+                try {
+                  await api("/api/auth/code", { method: "POST", body: JSON.stringify({ code: done.join_code }) });
+                } catch (e) {
+                  setGoing(false);
+                  return toast({ kind: "error", title: (e as Error).message, body: "Your team is saved. Use your code on the Join page." });
+                }
+              }
               router.replace("/hunt");
               router.refresh();
             }}

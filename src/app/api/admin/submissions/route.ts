@@ -1,5 +1,6 @@
 import { json, route } from "@/lib/server/http";
 import { requireAdminEvent } from "@/lib/server/admin-helpers";
+import { signedUrls, thumbPath } from "@/lib/server/signed-urls";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +20,14 @@ export const GET = route(async (req) => {
   if (teamId && /^[0-9a-f-]{36}$/i.test(teamId)) q = q.eq("team_id", teamId);
   const { data } = await q;
   const rows = data ?? [];
-  const paths = rows.map((r) => r.storage_path);
-  const signed = paths.length
-    ? (await db.storage.from("submissions").createSignedUrls(paths, 60 * 60)).data ?? []
-    : [];
-  const urlFor = new Map(signed.map((s) => [s.path, s.signedUrl]));
+  const paths = rows.map((r) => r.storage_path as string);
+  const thumbs = rows.filter((r) => (r.media_kind ?? "photo") === "photo").map((r) => thumbPath(r.storage_path));
+  const urlFor = paths.length ? await signedUrls(db, "submissions", [...paths, ...thumbs]) : new Map<string, string | null>();
   return json({
-    submissions: rows.map((r) => ({ ...r, url: urlFor.get(r.storage_path) ?? null })),
+    submissions: rows.map((r) => ({
+      ...r,
+      url: urlFor.get(r.storage_path) ?? null,
+      thumb_url: urlFor.get(thumbPath(r.storage_path)) ?? null,
+    })),
   });
 });

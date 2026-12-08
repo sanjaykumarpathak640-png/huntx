@@ -43,28 +43,53 @@ export function fmtTime(iso: string | null | undefined): string {
 }
 
 /** fetch wrapper for our JSON API: throws Error(message) on non-2xx. */
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * JSON fetch helper.
+ * - "Server busy" answers (429 with busy:true, e.g. many teams signing in at
+ *   the same moment) are retried automatically after the suggested wait.
+ * - GET requests are retried once after a network blip (weak campus signal).
+ */
 export async function api<T = unknown>(url: string, init: RequestInit = {}): Promise<T> {
   const isForm = typeof FormData !== "undefined" && init.body instanceof FormData;
-  const res = await fetch(url, {
-    ...init,
-    headers: isForm ? init.headers : { "content-type": "application/json", ...(init.headers ?? {}) },
-    cache: "no-store",
-  });
-  const text = await res.text();
-  let data: unknown = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = { error: text };
+  const isGet = !init.method || init.method.toUpperCase() === "GET";
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        ...init,
+        headers: isForm ? init.headers : { "content-type": "application/json", ...(init.headers ?? {}) },
+        cache: "no-store",
+      });
+    } catch (e) {
+      if (isGet && attempt === 0) {
+        await sleep(1200);
+        continue;
+      }
+      throw new Error("Network problem — check your internet and try again.", { cause: e });
+    }
+    const text = await res.text();
+    let data: unknown = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = { error: text };
+    }
+    const d = data as { error?: string; busy?: boolean; retry_after_s?: number } | null;
+    if (res.status === 429 && d?.busy && attempt < 5) {
+      await sleep(((d.retry_after_s ?? 8) + Math.random() * 4) * 1000);
+      continue;
+    }
+    if (!res.ok) {
+      const err = new Error(d?.error ?? `Request failed (${res.status})`) as Error & {
+        status?: number;
+        data?: unknown;
+      };
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data as T;
   }
-  if (!res.ok) {
-    const err = new Error((data as { error?: string })?.error ?? `Request failed (${res.status})`) as Error & {
-      status?: number;
-      data?: unknown;
-    };
-    err.status = res.status;
-    err.data = data;
-    throw err;
-  }
-  return data as T;
 }

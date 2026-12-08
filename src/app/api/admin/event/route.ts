@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = route(async () => {
   const { db } = await requireAdmin();
-  const current = await loadCurrentEvent(db);
+  const current = await loadCurrentEvent(db, { fresh: true });
   const { data: all } = await db.from("events").select("id,name,start_at,end_at,status,is_current").order("created_at", { ascending: false }).limit(20);
   const ids = (all ?? []).map((e) => e.id);
   const [{ data: tc }, { data: cc }] = await Promise.all([
@@ -110,7 +110,7 @@ export const PATCH = route(async (req) => {
     return json({ event: data }, 201);
   }
 
-  const current = await loadCurrentEvent(db);
+  const current = await loadCurrentEvent(db, { fresh: true });
   if (!current) throw new HttpError(404, "No event.");
   const ev = current.event;
   const phase = eventPhase(ev, now);

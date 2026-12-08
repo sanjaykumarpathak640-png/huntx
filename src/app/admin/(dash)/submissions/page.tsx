@@ -10,6 +10,7 @@ import type { SubmissionRow } from "@/lib/types";
 
 type Sub = SubmissionRow & {
   url: string | null;
+  thumb_url?: string | null;
   reviewed_at: string | null;
   teams: { id: string; name: string; team_uid: string };
   clues: { order_index: number; title: string; points: number; radius_m: number; capture_mode?: string } | null;
@@ -65,7 +66,7 @@ export default function SubmissionsPage() {
                   <video src={`${s.url}#t=0.1`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
                 ) : s.url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={s.url} alt={`Clue ${s.clues?.order_index} by ${s.teams.name}`} className="h-full w-full object-cover transition group-hover:scale-[1.02]" loading="lazy" />
+                  <img src={s.thumb_url ?? s.url} alt={`Clue ${s.clues?.order_index} by ${s.teams.name}`} className="h-full w-full object-cover transition group-hover:scale-[1.02]" loading="lazy" decoding="async" />
                 ) : (
                   <div className="grid h-full place-items-center text-slate-600"><ImageOff className="h-8 w-8" /></div>
                 )}

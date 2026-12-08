@@ -5,7 +5,7 @@ import { loadCurrentEvent, requireAdmin } from "./auth";
 
 export async function requireAdminEvent(min: AdminRole = "reviewer") {
   const ctx = await requireAdmin(min);
-  const current = await loadCurrentEvent(ctx.db);
+  const current = await loadCurrentEvent(ctx.db, { fresh: true });
   if (!current) throw new HttpError(404, "No event exists yet. Create one in Event Settings.");
   return { ...ctx, ...current };
 }

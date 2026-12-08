@@ -11,6 +11,7 @@ import type { CapturePosition } from "./camera-capture";
 
 interface VerifyResult {
   verified: boolean;
+  state?: TeamState;
   distance_m?: number;
   accuracy_m?: number;
   accuracy_ok?: boolean;
@@ -33,7 +34,7 @@ export function VerifyPanel({
   disabled: boolean;
   suspendAntiCheat: (ms?: number) => void;
   onPosition: (p: CapturePosition) => void;
-  onDone: () => void;
+  onDone: (state?: TeamState) => void;
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -67,7 +68,7 @@ export function VerifyPanel({
       setResult(r);
       if (r.verified) toast({ kind: "success", title: "📍 Location verified", body: "Open the camera to capture your shot." });
       else setCooldown(r.retry_after_s ?? 15);
-      onDone();
+      onDone(r.state);
     } catch (e) {
       const err = e as Error & { data?: { retry_after_s?: number } };
       if (err.data?.retry_after_s) setCooldown(err.data.retry_after_s);

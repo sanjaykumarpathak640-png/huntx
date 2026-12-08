@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from "crypto";
 import { HttpError, json, route } from "@/lib/server/http";
 import { requireTeam } from "@/lib/server/auth";
+import { stateAfterAction } from "@/lib/server/team-state";
 import { rateLimit } from "@/lib/server/rate-limit";
 import { afterSubmission, checkEligibility, timeFlags } from "@/lib/server/submission";
+import { thumbPath } from "@/lib/server/signed-urls";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -57,12 +59,15 @@ export const POST = route(async (req) => {
   const mime = sniffMime(buf);
   if (!mime) throw new HttpError(415, "Unsupported image format.");
 
-  const elig = await checkEligibility(ctx, clueId, "photo");
+  const sha256 = createHash("sha256").update(buf).digest("hex");
+  // independent checks run together
+  const [elig, { data: dup }] = await Promise.all([
+    checkEligibility(ctx, clueId, "photo"),
+    db.from("photo_submissions").select("id,team_id").eq("sha256", sha256).limit(1),
+  ]);
   const { clue, progress } = elig;
 
   const flags = timeFlags(capturedAtRaw, source);
-  const sha256 = createHash("sha256").update(buf).digest("hex");
-  const { data: dup } = await db.from("photo_submissions").select("id,team_id").eq("sha256", sha256).limit(1);
   if (dup?.length) {
     flags.push(dup[0].team_id === team.id ? "Identical image already submitted by this team" : "Identical image submitted by another team");
     await db.from("anti_cheat_events").insert({
@@ -76,7 +81,22 @@ export const POST = route(async (req) => {
 
   const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
   const path = `${event.id}/${team.id}/${clue.id}/${randomUUID()}.${ext}`;
-  const up = await db.storage.from("submissions").upload(path, buf, { contentType: mime, upsert: false });
+  // Small preview made by the phone (for the organisers' photo grid). Optional.
+  const thumbFile = form.get("thumb");
+  let thumb: Buffer | null = null;
+  if (thumbFile instanceof Blob && thumbFile.size > 0 && thumbFile.size <= 200 * 1024) {
+    const t = Buffer.from(await thumbFile.arrayBuffer());
+    if (sniffMime(t) === "image/jpeg") thumb = t;
+  }
+  const [up] = await Promise.all([
+    db.storage.from("submissions").upload(path, buf, { contentType: mime, upsert: false }),
+    thumb
+      ? db.storage
+          .from("submissions")
+          .upload(thumbPath(path), thumb, { contentType: "image/jpeg", upsert: true })
+          .catch(() => null)
+      : null,
+  ]);
   if (up.error) {
     console.error("[upload]", up.error);
     throw new HttpError(500, "Upload failed. Please retry.");
@@ -106,11 +126,11 @@ export const POST = route(async (req) => {
     .select("id,status,created_at")
     .single();
   if (error || !sub) {
-    await db.storage.from("submissions").remove([path]);
+    await db.storage.from("submissions").remove([path, thumbPath(path)]);
     if (error?.code === "23505") throw new HttpError(409, "A photo for this clue is already submitted.");
     throw new HttpError(500, "Could not save submission.");
   }
 
   await afterSubmission(ctx, elig, "photo", { status, flags });
-  return json({ ok: true, submission: sub, late: elig.isLate, flagged: status === "flagged" }, 201);
+  return json({ ok: true, submission: sub, late: elig.isLate, flagged: status === "flagged", state: await stateAfterAction(ctx) }, 201);
 });

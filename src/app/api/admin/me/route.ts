@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = route(async () => {
   const { user, role, db } = await requireAdmin();
-  const current = await loadCurrentEvent(db);
+  const current = await loadCurrentEvent(db, { fresh: true });
   return json({
     user: { id: user.id, email: user.email },
     role,

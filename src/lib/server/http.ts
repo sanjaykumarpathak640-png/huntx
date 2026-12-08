@@ -1,6 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { ZodError, type ZodSchema } from "zod";
+import { clearCaches } from "./cache";
 
 export class HttpError extends Error {
   constructor(
@@ -32,6 +33,8 @@ export function route<C = { params: Record<string, string> }>(fn: Handler<C>): H
       }
       console.error("[api]", e);
       return json({ error: "Internal server error" }, 500);
+    } finally {
+      if (req.method !== "GET" && new URL(req.url).pathname.startsWith("/api/admin/")) clearCaches();
     }
   };
 }

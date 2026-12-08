@@ -6,6 +6,7 @@ import { award } from "@/lib/server/scoring";
 import { notify } from "@/lib/server/notify";
 import { uniqueTeamCodes } from "@/lib/server/codes";
 import type { TeamRow } from "@/lib/types";
+import { thumbPath } from "@/lib/server/signed-urls";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: { id: string } };
@@ -194,7 +195,7 @@ export const DELETE = route<Ctx>(async (_req, { params }) => {
   const { db, event } = await requireAdminEvent("super_admin");
   const team = await loadTeam(db, params.id, event.id);
   const { data: subs } = await db.from("photo_submissions").select("storage_path").eq("team_id", team.id);
-  if (subs?.length) await db.storage.from("submissions").remove(subs.map((s) => s.storage_path));
+  if (subs?.length) await db.storage.from("submissions").remove(subs.flatMap((s) => [s.storage_path, thumbPath(s.storage_path)]));
   await db.from("teams").delete().eq("id", team.id);
   if (team.auth_user_id) await db.auth.admin.deleteUser(team.auth_user_id);
   return json({ ok: true });

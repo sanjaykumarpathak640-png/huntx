@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EventSettings } from "@/lib/settings";
+import { onAdminChange } from "./cache";
 import type { EventRow, LeaderboardRow, TeamRow } from "@/lib/types";
 
 /**
@@ -10,6 +11,7 @@ import type { EventRow, LeaderboardRow, TeamRow } from "@/lib/types";
  */
 const LB_TTL_MS = 4000;
 const lbCache = new Map<string, { at: number; rows: Promise<LeaderboardRow[]> }>();
+onAdminChange(() => lbCache.clear());
 
 export function computeLeaderboard(
   db: SupabaseClient,

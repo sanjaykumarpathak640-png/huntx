@@ -5,6 +5,7 @@ import type { ClueRow, EventRow, ProgressRow, TeamRow } from "@/lib/types";
 import { eventPhase } from "@/lib/event-time";
 import { notify } from "./notify";
 import { award } from "./scoring";
+import { onAdminChange } from "./cache";
 
 /**
  * Clue progression engine (server-side only).
@@ -20,14 +21,31 @@ import { award } from "./scoring";
  * - When no clues remain the team is finished.
  */
 
-export async function getEventClues(db: SupabaseClient, eventId: string): Promise<ClueRow[]> {
-  const { data } = await db
-    .from("clues")
-    .select("*")
-    .eq("event_id", eventId)
-    .eq("is_active", true)
-    .order("order_index", { ascending: true });
-  return (data ?? []) as ClueRow[];
+/**
+ * Active clues of an event. Every team request reads the same list, so one
+ * copy is kept per server instance for CLUE_TTL_MS (cleared on organiser
+ * changes). Callers must not mutate the returned rows.
+ */
+const CLUE_TTL_MS = 3000;
+const clueCache = new Map<string, { at: number; rows: Promise<ClueRow[]> }>();
+onAdminChange(() => clueCache.clear());
+
+export function getEventClues(db: SupabaseClient, eventId: string): Promise<ClueRow[]> {
+  const hit = clueCache.get(eventId);
+  if (hit && Date.now() - hit.at < CLUE_TTL_MS) return hit.rows;
+  const rows = (async () => {
+    const { data, error } = await db
+      .from("clues")
+      .select("*")
+      .eq("event_id", eventId)
+      .eq("is_active", true)
+      .order("order_index", { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as ClueRow[];
+  })();
+  clueCache.set(eventId, { at: Date.now(), rows });
+  rows.catch(() => clueCache.delete(eventId));
+  return rows;
 }
 
 /**
