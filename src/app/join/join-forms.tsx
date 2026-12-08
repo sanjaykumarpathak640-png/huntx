@@ -15,7 +15,7 @@ export function JoinForms({
   configured,
   query = {},
 }: {
-  /** ?tab= / ?code= / ?expired= from the link (read on the server, see /join/q) */
+  /** ?tab= / ?code= / ?expired= from the link (read on the server by the Join page) */
   query?: { tab?: string; code?: string; expired?: string };
   registrationOpen: boolean;
   closedReason: "ended" | "closed" | "none" | null;

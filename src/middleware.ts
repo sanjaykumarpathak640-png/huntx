@@ -17,18 +17,6 @@ export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
   const isApi = path.startsWith("/api/");
   const needsAuth = path.startsWith("/hunt") || (path.startsWith("/admin") && path !== "/admin/login" && path !== "/admin/reset");
-  // /join with ?tab= / ?code= / ?expired= → per-request page with the right tab
-  // (plain /join stays a ready-made page on the CDN).
-  if (path === "/join") {
-    const q = req.nextUrl.searchParams;
-    if (q.has("tab") || q.has("code") || q.has("expired")) {
-      const to = req.nextUrl.clone();
-      to.pathname = "/join/q";
-      return NextResponse.rewrite(to);
-    }
-    return NextResponse.next();
-  }
-
   const all = req.cookies.getAll();
 
   if (!hasSessionCookie(all)) {
@@ -64,5 +52,5 @@ export async function middleware(req: NextRequest) {
 export const config = {
   // Pages that need a session, plus the team/admin APIs (so a long-idle phone's
   // first API call also gets a refreshed, saved session).
-  matcher: ["/join", "/hunt/:path*", "/admin/:path*", "/api/team/:path*", "/api/admin/:path*"],
+  matcher: ["/hunt/:path*", "/admin/:path*", "/api/team/:path*", "/api/admin/:path*"],
 };
