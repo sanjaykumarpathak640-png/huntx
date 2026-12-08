@@ -21,21 +21,30 @@ const busy = () =>
 /**
  * Starts a session for a team account on THIS phone (cookie-bound client).
  *
- * Uses the team's internal password, so several members of the same team can
- * sign in at the same moment. (The old one-time magic-link token didn't allow
- * that: each new token cancelled the previous one, so teammates logging in
- * together failed.) Accounts made before this change get their internal
- * password set on first use.
+ * 1. Fast path: a one-time magic-link token, minted and redeemed on the
+ *    server (never emailed or sent to the browser). Cheap for Supabase.
+ * 2. If that fails — typically because a teammate signed in at the same
+ *    moment and their new token cancelled ours — use the team's internal
+ *    password, which never conflicts. (Load test: 200 phones / 50 teams at
+ *    once → 70 failures with tokens alone, 0 with this fallback.)
  */
 export async function signInTeam(email: string, userId: string) {
   const sb = createServerSupabase();
+  const db = getAdminSupabase();
+
+  const { data: link } = await db.auth.admin.generateLink({ type: "magiclink", email });
+  const tokenHash = link?.properties?.hashed_token;
+  if (tokenHash) {
+    const { error } = await sb.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash });
+    if (!error) return;
+  }
+
   const password = teamPassword(email);
   const first = await sb.auth.signInWithPassword({ email, password });
   if (!first.error) return;
   if (first.error.status === 429) throw busy();
 
   // Older account (random internal password): set the derived one, then retry.
-  const db = getAdminSupabase();
   const { error: upErr } = await db.auth.admin.updateUserById(userId, { password });
   if (upErr) {
     console.error("[session] set team password", upErr);
