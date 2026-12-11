@@ -254,17 +254,19 @@ export function Empty({ icon, title, body, action }: { icon?: React.ReactNode; t
   );
 }
 
-export function Logo({ className, compact }: { className?: string; compact?: boolean }) {
+export function Logo({ className, compact, subtitleClassName }: { className?: string; compact?: boolean; subtitleClassName?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-white", className)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/cultural-logo-72.webp" alt="Cultural Section, IIT Patna" width={36} height={36} decoding="async" className="h-9 w-9 shrink-0 rounded-full ring-1 ring-white/20" />
       <span className="flex flex-col leading-none">
-        <span>
-          Hunt<span className="text-neon">X</span>
+        <span className="whitespace-nowrap">
+          Shoot Your <span className="text-neon">Short</span>
         </span>
         {!compact && (
-          <span className="mt-1 font-sans text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Cultural Section · IIT Patna</span>
+          <span className={cn("mt-1 whitespace-nowrap font-sans text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400", subtitleClassName)}>
+            Cultural Section · IIT Patna
+          </span>
         )}
       </span>
     </span>

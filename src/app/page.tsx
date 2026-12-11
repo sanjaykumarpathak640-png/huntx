@@ -11,14 +11,14 @@ const STEPS = [
   { icon: Puzzle, title: "Decode", body: "Each clue is a riddle — sometimes in English, sometimes in Hindi. Crack it as a team." },
   { icon: MapPinned, title: "Locate", body: "Figure out which corner of the IIT Patna campus the clue points to." },
   { icon: Crosshair, title: "Verify", body: "Reach the spot and tap Verify Location. The server checks you're inside the geofence." },
-  { icon: Camera, title: "Capture", body: "Shoot the photo or video live through the HuntX camera. No gallery uploads." },
+  { icon: Camera, title: "Capture", body: "Shoot the photo or video live through the in-app camera. No gallery uploads." },
   { icon: Unlock, title: "Unlock", body: "Submit before the clue timer runs out to unlock the next clue." },
   { icon: Trophy, title: "Finish", body: "Points for photos, verified locations and speed. Climb the live leaderboard." },
 ];
 
 const DEFAULT_RULES = [
   "Register your team for each event to get a 6-letter team code (valid only for that event). Share it only with your teammates.",
-  "Photos must be captured live through the HuntX camera.",
+  "Photos must be captured live through the in-app camera.",
   "Verify your GPS location at each spot before capturing.",
   "Hints are available but cost points.",
   "Leaving the hunt screen alerts the organisers and may cost points.",
@@ -31,8 +31,9 @@ export default function Home() {
       {/* NAV */}
       <header className="sticky top-0 z-40 border-b border-white/5 bg-ink-950/70 backdrop-blur-xl">
         <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" aria-label="HuntX home">
-            <Logo />
+          <Link href="/" aria-label="Shoot Your Short home" className="min-w-0">
+            {/* the hero right below already says "Cultural Section, IIT Patna" on small phones */}
+            <Logo className="text-base sm:text-lg" subtitleClassName="hidden sm:block" />
           </Link>
           <div className="hidden items-center gap-7 text-sm text-slate-400 md:flex">
             <a href="#how" className="hover:text-white">How it works</a>
@@ -43,8 +44,8 @@ export default function Home() {
             <Link href="/admin/login" className="hidden h-9 items-center gap-1.5 rounded-xl px-3 text-sm text-slate-400 hover:bg-white/5 hover:text-white sm:inline-flex">
               <KeyRound className="h-4 w-4" /> Admin Login
             </Link>
-            <Link href="/join?tab=register" className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-neon px-4 text-sm font-semibold text-ink-950 shadow-neon hover:bg-neon-glow">
-              Join Event <ArrowRight className="h-4 w-4" />
+            <Link href="/join?tab=register" className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-neon px-3 sm:px-4 text-sm font-semibold text-ink-950 shadow-neon hover:bg-neon-glow">
+              Join<span className="hidden min-[350px]:inline"> Event</span> <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </nav>
@@ -153,7 +154,7 @@ export default function Home() {
           </div>
           <div className="glass p-7">
             <p className="hud-label">Fair play, transparently</p>
-            <h2 className="mt-2 font-display text-2xl font-bold text-white">What HuntX records</h2>
+            <h2 className="mt-2 font-display text-2xl font-bold text-white">What Shoot Your Short records</h2>
             <div className="mt-6 space-y-4 text-sm">
               <div className="flex gap-3">
                 <Eye className="mt-0.5 h-4 w-4 shrink-0 text-cyan" />

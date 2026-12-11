@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
 
-/** Lets participants "Add to Home Screen" and open HuntX like an app. */
+/** Lets participants "Add to Home Screen" and open Shoot Your Short like an app. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "HuntX – Campus Treasure Hunt",
-    short_name: "HuntX",
+    name: "Shoot Your Short – Photography Treasure Hunt",
+    short_name: "Shoot Your Short",
     description: "Photography treasure hunt by the Cultural Section, IIT Patna",
     start_url: "/hunt",
     scope: "/",

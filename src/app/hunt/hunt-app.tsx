@@ -697,7 +697,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                 <Card className="border-neon/20">
                   <CardHeader
                     title="Send your photo or video"
-                    subtitle={`Shoot it live with the HuntX camera — a photo, or a short video (max ${config.max_video_seconds}s). Only ONE upload: sending it ends your game.`}
+                    subtitle={`Shoot it live with the in-app camera — a photo, or a short video (max ${config.max_video_seconds}s). Only ONE upload: sending it ends your game.`}
                     icon={<Camera className="h-4 w-4" />}
                   />
                   {(() => {
@@ -733,12 +733,12 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                       title={config.one_photo_mode ? (isVid ? "Record your video" : "Take your photo") : `${i + 2} · ${isVid ? "Record video" : "Capture photo"}`}
                       subtitle={
                         config.one_photo_mode
-                          ? "Shoot it live with the HuntX camera. You can upload only ONE — sending it ends your game."
+                          ? "Shoot it live with the in-app camera. You can upload only ONE — sending it ends your game."
                           : config.require_gps_before_photo
                           ? "Unlocks after GPS verification."
                           : isVid
-                            ? `Record live with the HuntX camera (max ${config.max_video_seconds}s).`
-                            : "Shoot it live with the HuntX camera."
+                            ? `Record live with the in-app camera (max ${config.max_video_seconds}s).`
+                            : "Shoot it live with the in-app camera."
                       }
                       icon={isVid ? <Video className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
                     />

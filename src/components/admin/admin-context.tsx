@@ -79,7 +79,7 @@ function showSystem(title: string, opts: NotificationOptions) {
 function systemNotify(n: Notification) {
   if (typeof window === "undefined" || !("Notification" in window) || window.Notification.permission !== "granted") return;
   if (document.visibilityState === "visible" && document.hasFocus()) return; // the toast is enough
-  showSystem(n.team_name ? `HuntX · ${n.team_name}` : "HuntX", {
+  showSystem(n.team_name ? `Shoot Your Short · ${n.team_name}` : "Shoot Your Short", {
     body: n.message,
     tag: n.id,
     icon: "/icon-192.png",
@@ -142,7 +142,7 @@ export function AdminProvider({
     if (!("Notification" in window)) return setDesktop("unsupported");
     const p = await window.Notification.requestPermission();
     setDesktop(p as Ctx["desktop"]);
-    if (p === "granted") showSystem("HuntX alerts are on", { body: "You'll get alerts here even when this tab is in the background.", icon: "/icon-192.png" });
+    if (p === "granted") showSystem("Shoot Your Short alerts are on", { body: "You'll get alerts here even when this tab is in the background.", icon: "/icon-192.png" });
   }, []);
 
   useEffect(() => {

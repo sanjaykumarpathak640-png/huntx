@@ -131,7 +131,7 @@ export const POST = route(async (req) => {
     body.type === "fullscreen_exit"
       ? "Exited fullscreen hunt mode."
       : body.type === "tab_hidden"
-        ? "Left the HuntX site (switched tab/app or locked the phone)."
+        ? "Left the Shoot Your Short site (switched tab/app or locked the phone)."
         : "Switched away from the hunt page.";
   const severity = count >= ac.warning_threshold ? "critical" : "warning";
   await notify(db, {

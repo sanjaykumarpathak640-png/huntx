@@ -30,7 +30,7 @@ export function JoinForms({
 
   return (
     <div className="animate-rise">
-      <p className="hud-label">{eventName ?? "HuntX"}</p>
+      <p className="hud-label">{eventName ?? "Shoot Your Short"}</p>
       <h1 className="mt-2 font-display text-3xl font-bold text-white">{tab === "code" ? "Enter your team code" : "Create your team"}</h1>
       <p className="mt-2 text-sm text-slate-400">
         {tab === "code"
