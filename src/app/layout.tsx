@@ -11,7 +11,7 @@ import { publicEnv } from "@/lib/env";
 // Never serve database reads from the Next.js Data Cache (see lib/supabase/admin.ts).
 export const fetchCache = "force-no-store";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.startsWith("http") ? process.env.NEXT_PUBLIC_SITE_URL : "https://huntx-iitp.vercel.app";
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.startsWith("http") ? process.env.NEXT_PUBLIC_SITE_URL : "https://shoot-your-short.vercel.app";
 const SHARE_TITLE = "Shoot Your Short – Cultural Section, IIT Patna";
 const SHARE_DESC = "Photography Treasure Hunt by the Cultural Section, IIT Patna. Decode the clue, find the place, take the shot.";
 
