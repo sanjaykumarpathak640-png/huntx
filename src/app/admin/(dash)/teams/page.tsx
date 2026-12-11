@@ -355,7 +355,7 @@ function CreateTeamModal({ open, onClose, onCreated }: { open: boolean; onClose:
 function CredentialsModal({ creds, onClose }: { creds: Creds | null; onClose: () => void }) {
   const toast = useToast();
   if (!creds) return null;
-  const text = `Shoot Your Short${creds.name ? ` – ${creds.name}` : ""}\nTeam code: ${creds.join_code}\nJoin: ${joinUrl(creds.join_code)}`;
+  const text = `Shoot Your Shot${creds.name ? ` – ${creds.name}` : ""}\nTeam code: ${creds.join_code}\nJoin: ${joinUrl(creds.join_code)}`;
   return (
     <Modal open onClose={onClose} title={creds.name ? `Team code · ${creds.name}` : "Team code"} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
       <div className="text-center">

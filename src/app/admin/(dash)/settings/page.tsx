@@ -406,7 +406,7 @@ function CreateEventModal({ open, onClose, onCreated }: { open: boolean; onClose
     >
       <div className="space-y-3">
         <p className="text-xs text-slate-500">The new event becomes the current event. Previous events (and their teams) remain in the database.</p>
-        <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Shoot Your Short 2026" /></Field>
+        <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Shoot Your Shot 2026" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Start"><Input type="datetime-local" value={f.start_at} onChange={(e) => setF({ ...f, start_at: e.target.value })} /></Field>
           <Field label="End"><Input type="datetime-local" value={f.end_at} onChange={(e) => setF({ ...f, end_at: e.target.value })} /></Field>

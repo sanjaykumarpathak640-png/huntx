@@ -2,7 +2,7 @@
 import { usePublicEvent } from "@/hooks/use-public-event";
 
 const DEFAULT_DESC =
-  "Shoot Your Short turns the Bihta campus into a live game board. Cryptic clues, GPS-verified checkpoints and camera-only submissions — tracked in real time by the organisers.";
+  "Shoot Your Shot turns the Bihta campus into a live game board. Cryptic clues, GPS-verified checkpoints and camera-only submissions — tracked in real time by the organisers.";
 
 export function EventDescription() {
   const ev = usePublicEvent()?.event;

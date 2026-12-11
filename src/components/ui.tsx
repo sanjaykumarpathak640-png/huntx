@@ -261,7 +261,7 @@ export function Logo({ className, compact, subtitleClassName }: { className?: st
       <img src="/cultural-logo-72.webp" alt="Cultural Section, IIT Patna" width={36} height={36} decoding="async" className="h-9 w-9 shrink-0 rounded-full ring-1 ring-white/20" />
       <span className="flex flex-col leading-none">
         <span className="whitespace-nowrap">
-          Shoot Your <span className="text-neon">Short</span>
+          Shoot Your <span className="text-neon">Shot</span>
         </span>
         {!compact && (
           <span className={cn("mt-1 whitespace-nowrap font-sans text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400", subtitleClassName)}>

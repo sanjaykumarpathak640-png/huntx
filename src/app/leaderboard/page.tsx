@@ -53,7 +53,7 @@ export default function LeaderboardPage() {
       </div>
       <div className="mt-10 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="hud-label">{data?.event?.name ?? "Shoot Your Short"}</p>
+          <p className="hud-label">{data?.event?.name ?? "Shoot Your Shot"}</p>
           <h1 className="mt-1 flex items-center gap-3 font-display text-3xl font-bold text-white sm:text-4xl">
             <Trophy className="h-8 w-8 text-amber" /> Leaderboard
           </h1>

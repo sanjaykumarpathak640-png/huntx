@@ -31,7 +31,7 @@ export default function Home() {
       {/* NAV */}
       <header className="sticky top-0 z-40 border-b border-white/5 bg-ink-950/70 backdrop-blur-xl">
         <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" aria-label="Shoot Your Short home" className="min-w-0">
+          <Link href="/" aria-label="Shoot Your Shot home" className="min-w-0">
             {/* the hero right below already says "Cultural Section, IIT Patna" on small phones */}
             <Logo className="text-base sm:text-lg" subtitleClassName="hidden sm:block" />
           </Link>
@@ -154,7 +154,7 @@ export default function Home() {
           </div>
           <div className="glass p-7">
             <p className="hud-label">Fair play, transparently</p>
-            <h2 className="mt-2 font-display text-2xl font-bold text-white">What Shoot Your Short records</h2>
+            <h2 className="mt-2 font-display text-2xl font-bold text-white">What Shoot Your Shot records</h2>
             <div className="mt-6 space-y-4 text-sm">
               <div className="flex gap-3">
                 <Eye className="mt-0.5 h-4 w-4 shrink-0 text-cyan" />
