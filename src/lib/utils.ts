@@ -63,6 +63,38 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *   the same moment) are retried automatically after the suggested wait.
  * - GET requests are retried once after a network blip (weak campus signal).
  */
+let checking: Promise<void> | null = null;
+function passSecurityCheck(): Promise<void> {
+  if (typeof document === "undefined") return sleep(1500).then(() => undefined);
+  if (!checking) {
+    checking = new Promise<void>((resolve) => {
+      const f = document.createElement("iframe");
+      f.style.display = "none";
+      f.src = "/?check=" + Date.now();
+      let loads = 0;
+      const done = () => {
+        f.remove();
+        checking = null;
+        resolve();
+      };
+      // the check page loads first, solves itself, then the real page loads
+      f.onload = () => {
+        loads++;
+        let checkpoint = loads < 2;
+        try {
+          checkpoint = /security checkpoint/i.test(f.contentDocument?.title ?? "");
+        } catch {
+          /* not readable yet */
+        }
+        if (!checkpoint) setTimeout(done, 200);
+      };
+      setTimeout(done, 9000);
+      document.body.appendChild(f);
+    });
+  }
+  return checking;
+}
+
 export async function api<T = unknown>(url: string, init: RequestInit = {}): Promise<T> {
   const isForm = typeof FormData !== "undefined" && init.body instanceof FormData;
   const isGet = !init.method || init.method.toUpperCase() === "GET";
@@ -80,6 +112,13 @@ export async function api<T = unknown>(url: string, init: RequestInit = {}): Pro
         continue;
       }
       throw new Error("Network problem — check your internet and try again.", { cause: e });
+    }
+    // Vercel's traffic shield can ask a browser to prove it's real (busy campus
+    // Wi-Fi, many phones on one address). Pass the check in a hidden frame and
+    // retry once, so a captured photo is never lost.
+    if (res.status === 403 && res.headers.get("x-vercel-mitigated") === "challenge" && attempt < 2) {
+      await passSecurityCheck();
+      continue;
     }
     const text = await res.text();
     let data: unknown = null;
