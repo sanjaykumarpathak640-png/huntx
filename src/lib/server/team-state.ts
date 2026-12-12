@@ -25,7 +25,9 @@ import type { MediaKind, SubmissionRow, TeamState } from "@/lib/types";
 export async function stateAfterAction(ctx: TeamContext): Promise<TeamState | undefined> {
   try {
     const { data: team } = await ctx.db.from("teams").select("*").eq("id", ctx.team.id).single();
-    return await buildTeamState({ ...ctx, team: (team ?? ctx.team) as TeamContext["team"] }, { fresh: true });
+    // Ranks matter after an action only when teams compete on points; in
+    // own-clues mode the leaderboard isn't shown, so skip recomputing it.
+    return await buildTeamState({ ...ctx, team: (team ?? ctx.team) as TeamContext["team"] }, { fresh: !ctx.settings.one_photo_mode });
   } catch (e) {
     console.error("[stateAfterAction]", e);
     return undefined;
@@ -228,10 +230,15 @@ export async function buildTeamState(ctx: TeamContext, opts: { fresh?: boolean }
   return state;
 }
 
-/** Stopwatch for one-photo mode: from the moment the team's clue appeared to its upload. */
+/**
+ * Own-clues mode timing: total time from the moment the team's FIRST clue
+ * appeared; it stops at the upload for the LAST clue (null until then).
+ */
 function ownClueTiming(clues: { id: string }[], progress: { clue_id: string; unlocked_at: string; submitted_at: string | null; status: string }[]) {
-  const mine = progress
-    .filter((p) => clues.some((c) => c.id === p.clue_id) && p.status !== "locked")
-    .sort((a, b) => Date.parse(b.unlocked_at) - Date.parse(a.unlocked_at))[0];
-  return { started_at: mine?.unlocked_at ?? null, submitted_at: mine?.submitted_at ?? null };
+  const mine = progress.filter((p) => clues.some((c) => c.id === p.clue_id) && p.status !== "locked");
+  if (!mine.length) return { started_at: null, submitted_at: null };
+  const started = mine.reduce((a, p) => (Date.parse(p.unlocked_at) < Date.parse(a) ? p.unlocked_at : a), mine[0].unlocked_at);
+  const allDone = clues.length > 0 && clues.every((c) => mine.some((p) => p.clue_id === c.id && p.submitted_at));
+  const lastUpload = allDone ? mine.map((p) => p.submitted_at!).sort().at(-1)! : null;
+  return { started_at: started, submitted_at: lastUpload };
 }

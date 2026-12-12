@@ -231,9 +231,9 @@ export default function TeamsPage() {
                           size="sm"
                           variant={t.clue_count ? "outline" : "primary"}
                           onClick={() => setClueFor({ id: t.id, name: t.name })}
-                          title="Write this team's clue"
+                          title="Write this team's clues"
                         >
-                          <FileText className="h-4 w-4" /> {t.clue_count ? "Edit clue" : "Set clue"}
+                          <FileText className="h-4 w-4" /> {t.clue_count ? `Edit clues (${t.clue_count})` : "Set clues"}
                         </Button>
                       )}
                       {can("organiser") && !onePhoto && (
@@ -460,7 +460,7 @@ function TeamDetail({
           </ul>
 
           <div>
-            <p className="mb-2 hud-label">Uploaded photo</p>
+            <p className="mb-2 hud-label">Results</p>
             <TeamPhotos teamId={t.id} />
           </div>
 

@@ -1,7 +1,8 @@
 "use client";
+import { saveToPhone } from "@/lib/save-media";
 import type { TeamState } from "@/lib/types";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CheckCircle2, Circle, ImageUp, Loader2, MapPin, RefreshCw, RotateCcw, Send, Square, SwitchCamera, X } from "lucide-react";
+import { Camera, CheckCircle2, Circle, ImageUp, Loader2, MapPin, RefreshCw, RotateCcw, Send, Square, SwitchCamera, X, Download } from "lucide-react";
 import { Button } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { serverNow } from "@/hooks/use-server-clock";
@@ -27,9 +28,11 @@ interface Props {
   maxVideoSeconds?: number;
   maxVideoMb?: number;
   suspendAntiCheat: (ms?: number) => void;
-  onSubmitted: (state?: TeamState) => void;
-  /** one-photo mode: this upload is final and ends the team's game */
+  onSubmitted: (state?: TeamState, media?: { blob: Blob; kind: "photo" | "video" }) => void;
+  /** own-clues mode: this upload is final and ends the team's game */
   finalShot?: boolean;
+  /** own-clues mode, not the last clue: one upload per clue, it opens the next */
+  opensNext?: boolean;
 }
 
 function pickRecorderMime(): string {
@@ -38,7 +41,8 @@ function pickRecorderMime(): string {
   return options.find((m) => MediaRecorder.isTypeSupported?.(m)) ?? "";
 }
 
-const MAX_EDGE = 1920;
+// 1600 px at 82% ≈ 350–500 KB: sharp on any phone screen, ~half the upload time of 1920 px/86%
+const MAX_EDGE = 1600;
 
 /**
  * Live in-browser camera capture. The camera stream starts only when this
@@ -59,6 +63,7 @@ export function CameraCapture({
   suspendAntiCheat,
   onSubmitted,
   finalShot = false,
+  opensNext = false,
 }: Props) {
   const isVideo = kind === "video";
   const toast = useToast();
@@ -175,7 +180,7 @@ export function CameraCapture({
         stop();
       },
       "image/jpeg",
-      0.86,
+      0.82,
     );
   }
 
@@ -289,7 +294,7 @@ export function CameraCapture({
         toast({ kind: "success", title: "🎥 Video submitted", body: r?.late ? "Submitted after the deadline — late penalty applied." : "Waiting for organiser review." });
         URL.revokeObjectURL(shot.url);
         setShot(null);
-        onSubmitted(r?.state);
+        onSubmitted(r?.state, { blob: shot.blob, kind: "video" });
         onClose();
         return;
       }
@@ -313,7 +318,7 @@ export function CameraCapture({
       });
       URL.revokeObjectURL(shot.url);
       setShot(null);
-      onSubmitted(r.state);
+      onSubmitted(r.state, { blob: shot.blob, kind: "photo" });
       onClose();
     } catch (e) {
       toast({ kind: "error", title: "Submission failed", body: (e as Error).message });
@@ -431,9 +436,11 @@ export function CameraCapture({
       </div>
 
       {/* controls */}
-      {shot && finalShot && (
+      {shot && (finalShot || opensNext) && (
         <p className="px-6 pt-4 text-center text-sm text-amber">
-          Only ONE upload is allowed. Submitting this ends your team&apos;s game — retake first if you&apos;re not happy with it.
+          {finalShot
+            ? "Last clue! Only ONE upload — submitting this ends your team&apos;s game. Retake first if you&apos;re not happy with it."
+            : "Only ONE upload per clue — submitting this opens your next clue. Retake first if you&apos;re not happy with it."}
         </p>
       )}
       <div className="flex items-center justify-around px-6 pb-[max(20px,env(safe-area-inset-bottom))] pt-5">
@@ -442,6 +449,19 @@ export function CameraCapture({
             <Button variant="secondary" size="lg" onClick={retake} disabled={sending}>
               <RotateCcw className="h-5 w-5" /> Retake
             </Button>
+            <button
+              onClick={async () => {
+                suspendAntiCheat(60000); // the share sheet / download prompt is not leaving the hunt
+                const ok = await saveToPhone(shot.blob, `shoot-your-shot-${clue.number}-${Date.now()}`);
+                if (ok) toast({ kind: "success", title: isVideo ? "Video saved" : "Photo saved", body: "Check your Gallery / Photos (or Downloads)." });
+              }}
+              disabled={sending}
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-40"
+              aria-label={isVideo ? "Save video to phone" : "Save photo to phone"}
+              title="Save to phone"
+            >
+              <Download className="h-5 w-5" />
+            </button>
             <Button variant="primary" size="lg" onClick={submit} loading={sending}>
               <Send className="h-5 w-5" /> {finalShot ? `Submit final ${isVideo ? "video" : "photo"}` : `Submit ${isVideo ? "video" : "photo"}`}
             </Button>

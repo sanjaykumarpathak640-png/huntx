@@ -2,29 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  BookOpen,
-  Camera,
-  CheckCircle2,
-  Clock,
-  Expand,
-  Flag,
-  Hourglass,
-  Languages,
-  Lightbulb,
-  LogOut,
-  MapPin,
-  Megaphone,
-  Pause,
-  Radio,
-  RotateCcw,
-  Shield,
-  Trophy,
-  Users,
-  Video,
-  WifiOff,
-  X, Timer } from "lucide-react";
+import { AlertTriangle, BookOpen, Camera, CheckCircle2, Clock, Expand, Flag, Hourglass, Languages, Lightbulb, LogOut, MapPin, Megaphone, Pause, Radio, RotateCcw, Shield, Trophy, Users, Video, WifiOff, X, Timer, Download } from "lucide-react";
 import { Badge, Button, Card, CardHeader, Logo, Modal, Spinner, Stat, Switch, statusTone } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { ProgressTrack } from "@/components/hunt/progress-track";
@@ -36,6 +14,7 @@ import { requiredKinds } from "@/lib/media";
 import { useServerNow } from "@/hooks/use-server-clock";
 import { useAntiCheat } from "@/hooks/use-anticheat";
 import { usePageVisible } from "@/hooks/use-page-visible";
+import { saveToPhone } from "@/lib/save-media";
 import { getPosition, useOnline } from "@/hooks/use-online";
 import { loadBrowserSupabase } from "@/lib/supabase/lazy";
 import dynamic from "next/dynamic";
@@ -58,6 +37,8 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
   const [rt, setRt] = useState<"connecting" | "live" | "off">("connecting");
   const [warning, setWarning] = useState<{ count: number; threshold: number; locked?: boolean } | null>(null);
   const [camera, setCamera] = useState<{ id: string; number: number; title: string; verified: boolean; kind: MediaKind } | null>(null);
+  /** the photo/video just uploaded, so the team can still save it to their phone */
+  const [lastShot, setLastShot] = useState<{ blob: Blob; kind: "photo" | "video"; number: number } | null>(null);
   const [position, setPosition] = useState<CapturePosition | null>(null);
   const [showAlt, setShowAlt] = useState(false);
   const [hintConfirm, setHintConfirm] = useState(false);
@@ -488,20 +469,47 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
         </section>
         )}
 
-        {!config.one_photo_mode && <ProgressTrack track={state.track} finished={state.finished} />}
+        {(!config.one_photo_mode || state.track.length > 1) && <ProgressTrack track={state.track} finished={state.finished} />}
 
         {/* MAIN STATE */}
+        {lastShot && config.one_photo_mode && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-neon/25 bg-neon/5 px-4 py-3">
+            <p className="text-sm text-slate-200">
+              <CheckCircle2 className="mr-1.5 inline h-4 w-4 text-neon" />
+              Clue {lastShot.number} {lastShot.kind} uploaded
+            </p>
+            <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  suspend(60000); // the share sheet / download is not leaving the hunt
+                  const ok = await saveToPhone(lastShot.blob, `shoot-your-shot-${lastShot.number}`);
+                  if (ok) toast({ kind: "success", title: "Saved to your phone", body: "Check Gallery / Photos (or Downloads)." });
+                }}
+              >
+                <Download className="h-4 w-4" /> Save to phone
+              </Button>
+              <button onClick={() => setLastShot(null)} className="rounded-lg p-1.5 text-slate-500 hover:text-white" aria-label="Dismiss">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {state.finished && config.one_photo_mode ? (
           <Card className="border-neon/30 text-center">
             <CheckCircle2 className="mx-auto h-12 w-12 text-neon" />
-            <h2 className="mt-3 font-display text-2xl font-bold text-white">Photo submitted — your game is complete!</h2>
+            <h2 className="mt-3 font-display text-2xl font-bold text-white">
+              {state.track.length > 1 ? `All ${state.track.length} photos submitted` : "Photo submitted"} — your game is complete!
+            </h2>
             {state.timing?.started_at && state.timing.submitted_at && (
               <p className="mt-3 font-mono text-lg text-neon">
-                Your time: {humanDuration(Date.parse(state.timing.submitted_at) - Date.parse(state.timing.started_at))}
+                {state.track.length > 1 ? "Total time" : "Your time"}: {humanDuration(Date.parse(state.timing.submitted_at) - Date.parse(state.timing.started_at))}
               </p>
             )}
             <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
-              The organisers have received your photo. Thanks for playing! You can close this page.
+              {state.track.length > 1 ? "The organisers have received all your photos." : "The organisers have received your photo."} Thanks for playing! You can close this page.
             </p>
           </Card>
         ) : state.finished ? (
@@ -573,7 +581,13 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                 {String(current.clue.number).padStart(2, "0")}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="cyan">{config.one_photo_mode ? "Your clue" : `Clue ${current.clue.number}`}</Badge>
+                <Badge tone="cyan">
+                  {config.one_photo_mode
+                    ? state.track.length > 1
+                      ? `Clue ${current.clue.number} of ${state.track.length}`
+                      : "Your clue"
+                    : `Clue ${current.clue.number}`}
+                </Badge>
                 {!config.one_photo_mode && (
                   <>
                     <Badge tone={DIFF_TONE[current.clue.difficulty as keyof typeof DIFF_TONE] ?? "slate"}>{current.clue.difficulty}</Badge>
@@ -616,7 +630,7 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                   render={(n) => (
                     <div className="mt-5 flex items-center justify-between rounded-xl border border-neon/30 bg-neon/5 px-4 py-3">
                       <span className="flex items-center gap-2 text-xs text-slate-300">
-                        <Timer className="h-4 w-4 text-neon" /> Your time
+                        <Timer className="h-4 w-4 text-neon" /> {state.track.length > 1 ? "Total time" : "Your time"}
                       </span>
                       <span className="font-mono text-2xl font-bold tabular-nums text-neon">
                         {formatDuration(
@@ -697,7 +711,9 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
                 <Card className="border-neon/20">
                   <CardHeader
                     title="Send your photo or video"
-                    subtitle={`Shoot it live with the in-app camera — a photo, or a short video (max ${config.max_video_seconds}s). Only ONE upload: sending it ends your game.`}
+                    subtitle={`Shoot it live with the in-app camera — a photo, or a short video (max ${config.max_video_seconds}s). Only ONE upload for this clue: ${
+                      current.clue.number >= state.track.length ? "it's the last one, so sending it ends your game." : `sending it opens clue ${current.clue.number + 1}.`
+                    }`}
                     icon={<Camera className="h-4 w-4" />}
                   />
                   {(() => {
@@ -885,8 +901,12 @@ export function HuntApp({ initialState = null }: { initialState?: TeamState | nu
           maxVideoSeconds={config.max_video_seconds}
           maxVideoMb={config.max_video_mb}
           suspendAntiCheat={suspend}
-          onSubmitted={applyState}
-          finalShot={config.one_photo_mode}
+          onSubmitted={(s, media) => {
+            applyState(s);
+            if (media && config.one_photo_mode) setLastShot({ ...media, number: camera.number });
+          }}
+          finalShot={config.one_photo_mode && camera.number >= state.track.length}
+          opensNext={config.one_photo_mode && camera.number < state.track.length}
         />
       )}
 

@@ -56,9 +56,9 @@ export const DEFAULT_SETTINGS = {
   },
   sound_alerts: true,
   /**
-   * One clue per team: each team plays ONLY the clue the organisers wrote for
-   * it (Teams → Clue). The team reads it, the timer runs, they upload ONE
-   * photo and their game is over. No location step for participants (live
+   * Own clues per team: each team plays ONLY the clues the organisers wrote
+   * for it (Teams → Set clues), one at a time. One photo per clue; uploading
+   * it opens the next clue and the last upload ends the team's game. No location step for participants (live
    * location still goes to the organisers if live tracking is on).
    */
   one_photo_mode: true,

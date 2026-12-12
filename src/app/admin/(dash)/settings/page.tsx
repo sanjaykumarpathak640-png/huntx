@@ -212,8 +212,8 @@ export default function SettingsPage() {
                   <Switch
                     checked={s.one_photo_mode}
                     onChange={(v) => up("one_photo_mode", v)}
-                    label="One clue per team · one photo ends the game"
-                    description="Write each team's own clue in Teams → Set clue. The team reads it, the timer runs, they upload ONE photo and their game is over. Participants get no location step; their live location still reaches you if live tracking is on."
+                    label="Own clues per team · one photo per clue"
+                    description="Write each team's own clues (e.g. 5) in Teams → Set clues. The team sees one clue at a time; uploading its photo opens the next, and the last upload ends their game. Participants get no location step; their live location still reaches you if live tracking is on."
                   />
                 </div>
                 <Switch checked={s.registration_open} onChange={(v) => up("registration_open", v)} label="Open team self-registration" description="Off = only admin-created team accounts." />

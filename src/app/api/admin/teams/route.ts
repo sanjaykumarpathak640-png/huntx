@@ -21,19 +21,26 @@ export const GET = route(async () => {
     db.from("team_live_locations").select("team_id,updated_at").eq("event_id", event.id),
     db.from("team_clues").select("team_id,teams!inner(event_id)").eq("teams.event_id", event.id),
   ]);
-  // One-photo mode: clue appeared → upload, per team.
+  // Own-clues mode: total time per team, first clue appeared → last upload.
   const { data: timing } = settings.one_photo_mode
     ? await db
         .from("team_progress")
-        .select("team_id,unlocked_at,submitted_at,teams!inner(event_id)")
+        .select("team_id,unlocked_at,submitted_at,status,teams!inner(event_id)")
         .eq("teams.event_id", event.id)
-        .not("submitted_at", "is", null)
-    : { data: [] as { team_id: string; unlocked_at: string; submitted_at: string }[] };
-  const tookMs = new Map<string, number>();
+        .neq("status", "locked")
+    : { data: [] as { team_id: string; unlocked_at: string; submitted_at: string | null; status: string }[] };
+  const span = new Map<string, { start: number; end: number; open: boolean }>();
   for (const p of timing ?? []) {
-    const ms = Date.parse(p.submitted_at as string) - Date.parse(p.unlocked_at as string);
-    if (ms >= 0 && (!tookMs.has(p.team_id) || ms < tookMs.get(p.team_id)!)) tookMs.set(p.team_id, ms);
+    const cur = span.get(p.team_id) ?? { start: Infinity, end: 0, open: false };
+    cur.start = Math.min(cur.start, Date.parse(p.unlocked_at as string));
+    if (p.submitted_at) cur.end = Math.max(cur.end, Date.parse(p.submitted_at as string));
+    if (p.status === "active" && !p.submitted_at) cur.open = true;
+    span.set(p.team_id, cur);
   }
+  const tookMs = new Map<string, number>();
+  span.forEach((v, k) => {
+    if (!v.open && v.end > 0 && v.end >= v.start) tookMs.set(k, v.end - v.start);
+  });
   const clueCount = new Map<string, number>();
   for (const r of sets ?? []) clueCount.set(r.team_id, (clueCount.get(r.team_id) ?? 0) + 1);
   const liveAt = new Map((live ?? []).map((l) => [l.team_id, l.updated_at as string]));
@@ -47,7 +54,7 @@ export const GET = route(async () => {
     return {
       ...t,
       clue_count: clueCount.get(t.id) ?? 0,
-      time_taken_ms: tookMs.get(t.id) ?? null,
+      time_taken_ms: t.status === "finished" ? tookMs.get(t.id) ?? null : null,
       last_location_at: la && (!t.last_location_at || Date.parse(la) > Date.parse(t.last_location_at)) ? la : t.last_location_at,
       members: (members ?? []).filter((m) => m.team_id === t.id).map(({ teams: _t, team_id: _i, ...m }) => m),
       score: lb?.score ?? 0,
