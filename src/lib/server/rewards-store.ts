@@ -84,15 +84,17 @@ export async function listVouchers() {
   return rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-/** Vouchers of one phone number (winner lookup). */
+/** Vouchers of one phone number (winner lookup; names start with the phone). */
 export async function vouchersForPhone(phone: string) {
-  const names = (await listNames(phone)).filter((n) => n.startsWith(`${phone}--`));
+  const names = (await listNames(`${phone}--`)).filter((n) => n.startsWith(`${phone}--`));
   const rows = await readMany(names);
   return rows.sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
 async function nameForId(id: string) {
-  const names = await listNames(id);
+  // Storage search only matches the start of a file name, and the id is at
+  // the end, so look through the (small) list of names.
+  const names = await listNames();
   return names.find((n) => n.endsWith(`--${id}.json`)) ?? null;
 }
 
