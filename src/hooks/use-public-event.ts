@@ -9,6 +9,7 @@ import type { PublicEvent } from "@/lib/server/public-event";
  */
 let cache: PublicEvent | null = null;
 let inflight: Promise<PublicEvent | null> | null = null;
+let failures = 0;
 const listeners = new Set<(e: PublicEvent) => void>();
 
 function fetchEvent() {
@@ -17,16 +18,24 @@ function fetchEvent() {
       .then((r) => r.json() as Promise<PublicEvent>)
       .then((d) => {
         cache = d;
+        failures = 0;
         listeners.forEach((l) => l(d));
         return d;
       })
-      .catch(() => null)
+      .catch(() => {
+        // retry quickly a few times so a page never stays on its placeholder
+        if (++failures <= 5) setTimeout(fetchEvent, 1500 * failures);
+        return null;
+      })
       .finally(() => {
         inflight = null;
       });
   }
   return inflight;
 }
+
+// start the request as soon as this code loads, before React draws the page
+if (typeof window !== "undefined") fetchEvent();
 
 export function usePublicEvent(): PublicEvent | null {
   const [data, setData] = useState<PublicEvent | null>(cache);

@@ -1,15 +1,17 @@
-import { getPublicEvent } from "@/lib/server/public-event";
+import { Suspense } from "react";
 import { JoinView } from "./join-view";
 
 export const metadata = { title: "Join the hunt" };
-export const dynamic = "force-dynamic";
 
 /**
- * Rendered on the server with live event data and the link's ?tab= / ?code= /
- * ?expired=, so phones receive the finished form (no blank wait for scripts).
+ * Static page served straight from the CDN (fast even when 100 phones open
+ * the link together). Event info comes from the CDN-cached /api/public/event
+ * and the link's ?tab= / ?code= / ?expired= are read in the browser.
  */
-export default async function JoinPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
-  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  const query = { tab: one(searchParams.tab), code: one(searchParams.code), expired: one(searchParams.expired) };
-  return <JoinView pub={await getPublicEvent()} query={query} />;
+export default function JoinPage() {
+  return (
+    <Suspense>
+      <JoinView />
+    </Suspense>
+  );
 }
