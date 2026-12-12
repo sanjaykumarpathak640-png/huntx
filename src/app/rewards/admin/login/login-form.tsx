@@ -1,13 +1,18 @@
 "use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { rewardsBase } from "@/lib/rewards-host";
 import { KeyRound } from "lucide-react";
 import { Button, Field, Input } from "@/components/ui";
 import { api } from "@/lib/utils";
 import { RewardsBrand } from "@/components/rewards/brand";
 
-export function LoginForm({ base, denied }: { base: string; denied: boolean }) {
+export function LoginForm() {
   const router = useRouter();
+  const denied = useSearchParams().get("denied") === "1";
+  // worked out after load so the static HTML matches on both web addresses
+  const [base, setBase] = useState("");
+  useEffect(() => setBase(rewardsBase(window.location.host)), []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);

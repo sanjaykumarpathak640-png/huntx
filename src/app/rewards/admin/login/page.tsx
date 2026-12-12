@@ -1,9 +1,13 @@
-import { headers } from "next/headers";
-import { rewardsBase } from "@/lib/rewards-host";
+import { Suspense } from "react";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: { absolute: "Admin login · Cultural Winner Rewards" } };
 
-export default function RewardsLogin({ searchParams }: { searchParams: { denied?: string } }) {
-  return <LoginForm base={rewardsBase(headers().get("host"))} denied={searchParams.denied === "1"} />;
+// Static: the form works out its own links in the browser.
+export default function RewardsLogin() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
+  );
 }

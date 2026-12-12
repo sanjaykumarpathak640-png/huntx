@@ -1,12 +1,18 @@
+"use client";
 import Link from "next/link";
-import { headers } from "next/headers";
+import { useEffect, useState } from "react";
 import { isRewardsHost } from "@/lib/rewards-host";
 import { Logo } from "@/components/ui";
 import { RewardsBrand } from "@/components/rewards/brand";
 
-/** "Page not found", in the look of whichever site was opened. */
+/**
+ * "Page not found", in the look of whichever site was opened.
+ * Reads the address in the browser: reading it on the server (headers())
+ * would make EVERY page of the app dynamic and switch off the CDN cache.
+ */
 export default function NotFound() {
-  const rewards = isRewardsHost(headers().get("host"));
+  const [rewards, setRewards] = useState(false);
+  useEffect(() => setRewards(isRewardsHost(window.location.host)), []);
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-6 px-4 text-center">
       {rewards ? <RewardsBrand /> : <Logo />}
