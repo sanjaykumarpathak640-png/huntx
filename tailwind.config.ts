@@ -17,6 +17,7 @@ const config: Config = {
         cyan: { DEFAULT: "#22d3ee", soft: "#67e8f9" },
         amber: { DEFAULT: "#fbbf24" },
         danger: { DEFAULT: "#ff4d6d" },
+        gold: { DEFAULT: "#f5c451", soft: "#ffe08a", deep: "#b8860b" },
       },
       fontFamily: {
         display: ['"Space Grotesk Variable"', '"Space Grotesk"', "system-ui", "sans-serif"],
