@@ -4,7 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { ArrowDown, ArrowUp, Ban, Check, FileText, Copy, Download, Eye, EyeOff, KeyRound, Lock, MinusCircle, PlusCircle, Puzzle, QrCode, RotateCcw, Search, ShieldOff, Shuffle, Unlock, UserPlus, Users, X } from "lucide-react";
 import { Badge, Button, Card, Empty, Field, Input, Modal, Spinner, statusTone } from "@/components/ui";
 import { useToast } from "@/components/toast";
-import { useAdmin, useAdminData } from "@/components/admin/admin-context";
+import { useAdmin, useAdminData, warmAdmin } from "@/components/admin/admin-context";
 import { OwnClueModal } from "@/components/admin/own-clue-modal";
 import { TeamPhotos } from "@/components/admin/team-photos";
 import { api, cn, fmtTime, humanDuration } from "@/lib/utils";
@@ -131,7 +131,7 @@ export default function TeamsPage() {
         <>
         <ul className="space-y-2 md:hidden">
           {teams.map((t) => (
-            <li key={t.id} className="glass p-3">
+            <li key={t.id} className="glass p-3" onTouchStart={() => warmAdmin(`/api/admin/teams/${t.id}`)}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-slate-100">{t.name}</p>
@@ -186,7 +186,7 @@ export default function TeamsPage() {
             </thead>
             <tbody>
               {teams.map((t) => (
-                <tr key={t.id} className="border-b border-white/5 hover:bg-white/[0.02]">
+                <tr key={t.id} className="border-b border-white/5 hover:bg-white/[0.02]" onPointerEnter={() => warmAdmin(`/api/admin/teams/${t.id}`)}>
                   <td className="px-4 py-3">
                     <p className="font-semibold text-slate-100">{t.name}</p>
                     <p className="font-mono text-[11px] text-slate-500">

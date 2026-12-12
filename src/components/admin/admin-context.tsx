@@ -246,6 +246,36 @@ export function clearAdminCache() {
   dataCache.clear();
 }
 
+/**
+ * Load admin data in the background before it's needed, so opening another
+ * admin page (or a team) shows its data at once. Skips anything already
+ * cached or loading; runs two requests at a time; errors are ignored.
+ */
+const warming = new Set<string>();
+const warmQueue: string[] = [];
+let warmRunning = 0;
+export function warmAdmin(...urls: string[]) {
+  for (const u of urls) {
+    if (dataCache.has(u) || warming.has(u)) continue;
+    warming.add(u);
+    warmQueue.push(u);
+  }
+  while (warmRunning < 2 && warmQueue.length) {
+    const u = warmQueue.shift()!;
+    warmRunning++;
+    api(u)
+      .then((d) => {
+        if (!dataCache.has(u)) dataCache.set(u, d);
+      })
+      .catch(() => {})
+      .finally(() => {
+        warming.delete(u);
+        warmRunning--;
+        warmAdmin();
+      });
+  }
+}
+
 /** Refetch at most this often when live changes stream in (50 teams can send several per second). */
 const MIN_REFETCH_MS = 3000;
 

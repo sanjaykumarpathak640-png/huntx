@@ -1,12 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, BellRing, Camera, LayoutDashboard, LogOut, Map, Menu, Puzzle, Radio, Settings, Trophy, Users, Volume2, VolumeX, X } from "lucide-react";
 import { Badge, Logo, statusTone } from "@/components/ui";
 import { cn, api } from "@/lib/utils";
 import type { AdminRole } from "@/lib/types";
-import { AdminProvider, useAdmin, type AdminInitial } from "./admin-context";
+import { AdminProvider, useAdmin, warmAdmin, type AdminInitial } from "./admin-context";
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
@@ -43,6 +43,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   const { event, unread, realtime, sound, setSound, desktop, enableDesktop, email, role, can } = useAdmin();
   const [open, setOpen] = useState(false);
 
+  // Once the first page is up, quietly load the other admin pages' data so
+  // switching pages feels instant.
+  useEffect(() => {
+    const urls = ["/api/admin/teams", "/api/admin/event", "/api/admin/leaderboard", "/api/admin/submissions", "/api/admin/map"];
+    if (can("organiser")) urls.push("/api/admin/clues", "/api/admin/settings");
+    const id = setTimeout(() => warmAdmin(...urls), 1200);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});
     router.replace("/admin/login");
@@ -75,6 +85,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <li key={n.href}>
               <Link
                 href={n.href}
+                prefetch
                 onClick={() => setOpen(false)}
                 className={cn(
                   "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition",
