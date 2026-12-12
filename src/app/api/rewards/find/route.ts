@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { HttpError, clientIp, json, parseBody, route } from "@/lib/server/http";
 import { checkLimit, rateLimit, recordFailure } from "@/lib/server/rate-limit";
-import { getAdminSupabase } from "@/lib/supabase/admin";
-import { nameMatches, requirePhone, winnerView, type VoucherRow } from "@/lib/server/rewards";
+import { nameMatches, requirePhone, winnerView } from "@/lib/server/rewards";
+import { vouchersForPhone, warmUp } from "@/lib/server/rewards-store";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +12,12 @@ const schema = z.object({
 });
 
 const NOT_FOUND = "No reward found for this name and number. Use the same name and mobile number you gave the organisers.";
+
+/** Called when the winner page opens, so the first real lookup isn't a cold start. */
+export const GET = route(async () => {
+  await warmUp();
+  return json({ ok: true }, 200, { "cache-control": "no-store" });
+});
 
 /**
  * A winner types their name + mobile number. Only an exact phone match with a
@@ -27,13 +33,7 @@ export const POST = route(async (req) => {
   checkLimit(`rw-bad:${ip}`, 40, 10 * 60_000);
   checkLimit(`rw-bad-phone:${phone}`, 8, 10 * 60_000);
 
-  const { data, error } = await getAdminSupabase()
-    .from("reward_vouchers")
-    .select("*")
-    .eq("phone", phone)
-    .order("created_at", { ascending: true });
-  if (error) throw new HttpError(500, "Could not look up rewards. Please try again.");
-  const mine = ((data ?? []) as VoucherRow[]).filter((v) => nameMatches(name, v.winner_name));
+  const mine = (await vouchersForPhone(phone)).filter((v) => nameMatches(name, v.winner_name));
   if (!mine.length) {
     recordFailure(`rw-bad:${ip}`);
     recordFailure(`rw-bad-phone:${phone}`);

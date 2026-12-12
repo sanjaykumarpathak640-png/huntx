@@ -2,6 +2,7 @@ import { z } from "zod";
 import { HttpError, json, parseBody, route } from "@/lib/server/http";
 import { requireAdmin } from "@/lib/server/auth";
 import { requirePhone } from "@/lib/server/rewards";
+import { deleteVoucher, getVoucher, saveVoucher } from "@/lib/server/rewards-store";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: { id: string } };
@@ -17,44 +18,38 @@ const schema = z.object({
 });
 
 export const PATCH = route<Ctx>(async (req, { params }) => {
-  const { db } = await requireAdmin("organiser");
+  await requireAdmin("organiser");
   const b = await parseBody(req, schema);
+  const v = await getVoucher(params.id);
+  if (!v) throw new HttpError(404, "Voucher not found.");
+  const before = v.phone;
   const now = new Date().toISOString();
-  let patch: Record<string, unknown>;
   switch (b.action) {
     case "mark_given":
-      patch = { claimed_at: now };
+      v.claimed_at = now;
       break;
     case "unmark_given":
-      patch = { claimed_at: null };
+      v.claimed_at = null;
       break;
     case "reset_scratch":
-      patch = { revealed_at: null, claimed_at: null };
+      v.revealed_at = null;
+      v.claimed_at = null;
       break;
     default:
-      patch = {
-        ...(b.winner_name !== undefined && { winner_name: b.winner_name }),
-        ...(b.phone !== undefined && { phone: requirePhone(b.phone) }),
-        ...(b.competition !== undefined && { competition: b.competition }),
-        ...(b.position !== undefined && { position: b.position }),
-        ...(b.reward !== undefined && { reward: b.reward }),
-        ...(b.note !== undefined && { note: b.note || null }),
-      };
+      if (b.winner_name !== undefined) v.winner_name = b.winner_name;
+      if (b.phone !== undefined) v.phone = requirePhone(b.phone);
+      if (b.competition !== undefined) v.competition = b.competition;
+      if (b.position !== undefined) v.position = b.position;
+      if (b.reward !== undefined) v.reward = b.reward;
+      if (b.note !== undefined) v.note = b.note || null;
   }
-  const { data, error } = await db
-    .from("reward_vouchers")
-    .update({ ...patch, updated_at: now })
-    .eq("id", params.id)
-    .select("*")
-    .maybeSingle();
-  if (error) throw new HttpError(500, "Could not save.");
-  if (!data) throw new HttpError(404, "Voucher not found.");
-  return json({ voucher: data });
+  return json({ voucher: await saveVoucher(v, before) });
 });
 
 export const DELETE = route<Ctx>(async (_req, { params }) => {
-  const { db } = await requireAdmin("organiser");
-  const { error } = await db.from("reward_vouchers").delete().eq("id", params.id);
-  if (error) throw new HttpError(500, "Could not delete.");
+  await requireAdmin("organiser");
+  const v = await getVoucher(params.id);
+  if (!v) throw new HttpError(404, "Voucher not found.");
+  await deleteVoucher(v);
   return json({ ok: true });
 });

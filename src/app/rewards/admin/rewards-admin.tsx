@@ -24,9 +24,9 @@ type Filter = "all" | "new" | "scratched" | "given";
 const MEDAL: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
 const PLACE_LABEL: Record<number, string> = { 1: "1st", 2: "2nd", 3: "3rd" };
 
-export function RewardsAdmin({ base, email, canEdit }: { base: string; email: string; canEdit: boolean }) {
+export function RewardsAdmin({ base, email, canEdit, initial = null }: { base: string; email: string; canEdit: boolean; initial?: Voucher[] | null }) {
   const toast = useToast();
-  const [list, setList] = useState<Voucher[] | null>(null);
+  const [list, setList] = useState<Voucher[] | null>(initial);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -44,9 +44,10 @@ export function RewardsAdmin({ base, email, canEdit }: { base: string; email: st
   }, []);
 
   useEffect(() => {
-    load();
+    if (!initial) load(); // the server already sent the list with the page
     const id = setInterval(() => document.visibilityState === "visible" && load(), 15000);
     return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
   const stats = useMemo(() => {
@@ -298,40 +299,65 @@ interface Row {
   winner_name: string;
   phone: string;
   reward: string;
+  position: string; // "1" | "2" | "3" | ""
+}
+
+const emptyRow = (position: string): Row => ({ winner_name: "", phone: "", reward: "", position });
+
+function rowProblem(r: Row) {
+  if (!r.winner_name.trim()) return "name";
+  if (r.phone.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "").replace(/^0(?=\d{10}$)/, "").length !== 10) return "phone";
+  if (!r.reward.trim()) return "reward";
+  return null;
 }
 
 function AddWinners({ onClose, onSaved }: { onClose: () => void; onSaved: (v: Voucher[]) => void }) {
   const toast = useToast();
   const [competition, setCompetition] = useState("");
   const [note, setNote] = useState("");
-  const [rows, setRows] = useState<Row[]>([
-    { winner_name: "", phone: "", reward: "" },
-    { winner_name: "", phone: "", reward: "" },
-    { winner_name: "", phone: "", reward: "" },
-  ]);
+  const [rows, setRows] = useState<Row[]>([emptyRow("1"), emptyRow("2"), emptyRow("3")]);
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (i: number, k: keyof Row, val: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: val } : x)));
+  const used = (r: Row) => Boolean(r.winner_name.trim() || r.phone.trim() || r.reward.trim());
 
   async function save() {
-    const filled = rows.map((r, i) => ({ ...r, position: i + 1 })).filter((r) => r.winner_name.trim() || r.phone.trim() || r.reward.trim());
+    setTried(true);
+    const filled = rows.filter(used);
     if (!filled.length) return toast({ kind: "warning", title: "Fill in at least one winner" });
-    const bad = filled.find((r) => !r.winner_name.trim() || r.phone.replace(/\D/g, "").length < 10 || !r.reward.trim());
-    if (bad) return toast({ kind: "warning", title: `${PLACE_LABEL[bad.position]} place: fill name, 10-digit mobile and reward` });
+    const badIdx = rows.findIndex((r) => used(r) && rowProblem(r));
+    if (badIdx >= 0) {
+      const what = rowProblem(rows[badIdx]);
+      return toast({
+        kind: "warning",
+        title: `Winner ${badIdx + 1}: ${what === "phone" ? "enter a 10-digit mobile number" : what === "name" ? "enter the name" : "write the reward"}`,
+      });
+    }
     setBusy(true);
     try {
       const r = await api<{ vouchers: Voucher[] }>("/api/rewards/admin", {
         method: "POST",
         body: JSON.stringify({
-          winners: filled.map((w) => ({ winner_name: w.winner_name.trim(), phone: w.phone, reward: w.reward.trim(), position: w.position, competition: competition.trim(), note: note.trim() })),
+          winners: filled.map((w) => ({
+            winner_name: w.winner_name.trim(),
+            phone: w.phone,
+            reward: w.reward.trim(),
+            position: w.position ? Number(w.position) : null,
+            competition: competition.trim(),
+            note: note.trim(),
+          })),
         }),
       });
-      toast({ kind: "success", title: `${r.vouchers.length} winner${r.vouchers.length > 1 ? "s" : ""} added` });
+      toast({ kind: "success", title: `${r.vouchers.length} winner${r.vouchers.length > 1 ? "s" : ""} added 🎉` });
       onSaved(r.vouchers);
     } catch (e) {
       toast({ kind: "error", title: (e as Error).message });
       setBusy(false);
     }
   }
+
+  const bad = (r: Row, k: "name" | "phone" | "reward") => tried && used(r) && rowProblem(r) === k;
+  const errCls = "border-danger/70 focus:border-danger";
 
   return (
     <Modal
@@ -341,28 +367,48 @@ function AddWinners({ onClose, onSaved }: { onClose: () => void; onSaved: (v: Vo
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} loading={busy} className="border-0 bg-gold font-bold text-ink-950 hover:bg-gold-soft">Save winners</Button>
+          <Button onClick={save} loading={busy} className="border-0 bg-gold font-bold text-ink-950 hover:bg-gold-soft">
+            Save {rows.filter(used).length || ""} winner{rows.filter(used).length === 1 ? "" : "s"}
+          </Button>
         </>
       }
     >
       <div className="space-y-4">
         <Field label="Competition / event" hint="e.g. Solo Singing, Rangoli, Shoot Your Shot">
-          <Input value={competition} onChange={(e) => setCompetition(e.target.value)} maxLength={120} autoFocus />
+          <Input value={competition} onChange={(e) => setCompetition(e.target.value)} maxLength={120} autoFocus placeholder="Competition name" />
         </Field>
         {rows.map((r, i) => (
-          <div key={i} className="rounded-2xl border border-white/10 p-3">
-            <p className="mb-2 text-sm font-semibold text-white">{MEDAL[i + 1]} {PLACE_LABEL[i + 1]} place</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input value={r.winner_name} onChange={(e) => set(i, "winner_name", e.target.value)} placeholder="Winner name" maxLength={120} />
-              <Input value={r.phone} onChange={(e) => set(i, "phone", e.target.value)} placeholder="Mobile number" inputMode="tel" maxLength={16} />
+          <div key={i} className="rounded-2xl border border-white/10 bg-white/[0.02] p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-white">Winner {i + 1}</p>
+              <div className="flex items-center gap-2">
+                <Select value={r.position} onChange={(e) => set(i, "position", e.target.value)} className="h-8 w-auto py-0 text-xs">
+                  <option value="1">🥇 1st</option>
+                  <option value="2">🥈 2nd</option>
+                  <option value="3">🥉 3rd</option>
+                  <option value="">🏆 Other</option>
+                </Select>
+                {rows.length > 1 && (
+                  <button onClick={() => setRows((x) => x.filter((_, j) => j !== i))} className="rounded-lg p-1.5 text-slate-500 hover:bg-white/5 hover:text-danger" aria-label={`Remove winner ${i + 1}`}>
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </div>
-            <Input className="mt-2" value={r.reward} onChange={(e) => set(i, "reward", e.target.value)} placeholder="Reward, e.g. ₹500 Amazon voucher" maxLength={500} />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input value={r.winner_name} onChange={(e) => set(i, "winner_name", e.target.value)} placeholder="Winner name" maxLength={120} className={bad(r, "name") ? errCls : ""} />
+              <Input value={r.phone} onChange={(e) => set(i, "phone", e.target.value)} placeholder="Mobile number" inputMode="tel" maxLength={16} className={bad(r, "phone") ? errCls : ""} />
+            </div>
+            <Input className={`mt-2 ${bad(r, "reward") ? errCls : ""}`} value={r.reward} onChange={(e) => set(i, "reward", e.target.value)} placeholder="Reward, e.g. ₹500 Amazon voucher" maxLength={500} />
           </div>
         ))}
+        <Button variant="outline" size="sm" onClick={() => setRows((x) => [...x, emptyRow("")])} disabled={rows.length >= 50}>
+          <Plus className="h-4 w-4" /> Add another winner
+        </Button>
         <Field label="Note for winners (optional)" hint="Shown after scratching, e.g. where to collect.">
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} placeholder="Collect from the Cultural Section office, 5–7 pm." />
         </Field>
-        <p className="text-xs text-slate-500">Leave a place empty to skip it. Each winner gets their own voucher code.</p>
+        <p className="text-xs text-slate-500">Empty rows are skipped. Each winner gets their own voucher code.</p>
       </div>
     </Modal>
   );

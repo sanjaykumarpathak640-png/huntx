@@ -10,12 +10,18 @@ export function ScratchCard({
   children,
   onStart,
   onDone,
+  onProgress,
   label = "Scratch here",
+  revealNow = false,
 }: {
   children: React.ReactNode;
   onStart?: () => void;
   onDone?: () => void;
+  /** 0..1, how much of the foil is gone */
+  onProgress?: (p: number) => void;
   label?: string;
+  /** set true to clear the foil without scratching (e.g. a "reveal" button) */
+  revealNow?: boolean;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -24,6 +30,14 @@ export function ScratchCard({
   const drawing = useRef(false);
   const last = useRef<{ x: number; y: number } | null>(null);
   const moves = useRef(0);
+
+  useEffect(() => {
+    if (revealNow && !cleared) {
+      setCleared(true);
+      onDone?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealNow]);
 
   // paint the foil
   useEffect(() => {
@@ -101,9 +115,16 @@ export function ScratchCard({
     g.lineTo(x + 0.01, y + 0.01);
     g.stroke();
     last.current = { x, y };
-    if (++moves.current % 8 === 0 && progress() > 0.45) {
-      setCleared(true);
-      onDone?.();
+    if (++moves.current % 8 === 0) {
+      const p = progress();
+      onProgress?.(p);
+      // a light tick on phones that support it, like real foil
+      if (moves.current % 24 === 0) navigator.vibrate?.(8);
+      if (p > 0.45) {
+        setCleared(true);
+        navigator.vibrate?.([30, 40, 60]);
+        onDone?.();
+      }
     }
   };
 

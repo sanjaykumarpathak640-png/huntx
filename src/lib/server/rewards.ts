@@ -2,7 +2,7 @@ import "server-only";
 import { randomInt } from "crypto";
 import { HttpError } from "./http";
 
-/** Row of public.reward_vouchers (see supabase/migrations/0005_rewards.sql). */
+/** One winner's voucher (stored by rewards-store.ts). */
 export interface VoucherRow {
   id: string;
   winner_name: string;
@@ -14,6 +14,7 @@ export interface VoucherRow {
   code: string;
   revealed_at: string | null;
   claimed_at: string | null;
+  created_by?: string | null;
   created_at: string;
   updated_at: string;
 }
