@@ -12,3 +12,8 @@ export const HuntMap = dynamic(() => import("./leaflet-map"), {
   ),
 });
 export type { MapMarker, MapCircle, MapDot } from "./leaflet-map";
+
+/** Download the map code early (e.g. while the admin dashboard is idle). */
+export function preloadMap() {
+  import("./leaflet-map").catch(() => {});
+}

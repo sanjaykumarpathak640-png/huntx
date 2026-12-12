@@ -7,6 +7,7 @@ import { Badge, Logo, statusTone } from "@/components/ui";
 import { cn, api } from "@/lib/utils";
 import type { AdminRole } from "@/lib/types";
 import { AdminProvider, useAdmin, warmAdmin, type AdminInitial } from "./admin-context";
+import { preloadMap } from "@/components/map";
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
@@ -46,9 +47,12 @@ function Shell({ children }: { children: React.ReactNode }) {
   // Once the first page is up, quietly load the other admin pages' data so
   // switching pages feels instant.
   useEffect(() => {
-    const urls = ["/api/admin/teams", "/api/admin/event", "/api/admin/leaderboard", "/api/admin/submissions", "/api/admin/map"];
+    const urls = ["/api/admin/teams", "/api/admin/event", "/api/admin/leaderboard", "/api/admin/submissions?status=pending", "/api/admin/map"];
     if (can("organiser")) urls.push("/api/admin/clues", "/api/admin/settings");
-    const id = setTimeout(() => warmAdmin(...urls), 1200);
+    const id = setTimeout(() => {
+      warmAdmin(...urls);
+      preloadMap();
+    }, 1200);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
