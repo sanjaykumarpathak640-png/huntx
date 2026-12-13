@@ -15,6 +15,8 @@ const schema = z.object({
 });
 
 const COUNTABLE = new Set(["tab_hidden", "window_blur", "fullscreen_exit"]);
+/** Last counted warning per team on this server, so two signals arriving together count once. */
+const lastCounted = new Map<string, number>();
 
 /**
  * Records signals that the participant left THIS page. It cannot (and does
@@ -38,6 +40,11 @@ export const POST = route(async (req) => {
     (body.type !== "fullscreen_exit" || ac.fullscreen_mode);
 
   // De-duplicate: a single tab switch fires blur + visibilitychange together.
+  if (countable) {
+    const prev = lastCounted.get(team.id) ?? 0;
+    if (Date.now() - prev < 4000) countable = false;
+    else lastCounted.set(team.id, Date.now());
+  }
   if (countable) {
     const since = new Date(Date.now() - 4000).toISOString();
     const { data: recent } = await db

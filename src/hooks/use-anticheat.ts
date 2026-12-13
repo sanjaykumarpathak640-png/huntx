@@ -76,6 +76,8 @@ export function useAntiCheat({ enabled, fullscreenMode, onWarning }: Options) {
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         if (suspended()) return;
+        // blur and hide fire together for ONE switch: report it once
+        if (away.current) return;
         away.current = true;
         send("tab_hidden");
       } else {
@@ -89,6 +91,7 @@ export function useAntiCheat({ enabled, fullscreenMode, onWarning }: Options) {
       // Ignore blur caused by focusing an iframe on this page.
       setTimeout(() => {
         if (document.activeElement?.tagName === "IFRAME") return;
+        if (away.current || document.hasFocus()) return; // already reported, or focus came straight back
         away.current = true;
         send("window_blur");
       }, 50);
